@@ -964,7 +964,8 @@ export default function App() {
 
   if (!user) {
     return <AuthBox />;
-  }return (
+  }
+  return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* Toast Notification */}
       {toastMsg && (
