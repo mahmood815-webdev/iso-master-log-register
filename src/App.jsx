@@ -217,7 +217,48 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
   };
+const handleLogin = async ({ email, password, isSignUp }) => {
+  setBtnLoading(true);
+  setAuthError('');
 
+  try {
+    if (isSignUp) {
+      const { error } = await supabase.auth.signUp({ email, password });
+      if (error) throw error;
+      alert('اکاؤنٹ بن گیا ہے! براہ کرم اپنا ای میل چیک کریں یا لاگ ان کریں۔');
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw error;
+    }
+  } catch (error) {
+    setAuthError(error.message || 'لاگ ان میں مسئلہ پیش آیا ہے۔');
+  } finally {
+    setBtnLoading(false);
+  }
+  if (authLoading) {
+  return <div className="p-6 text-center">Loading...</div>;
+}
+
+if (!session) {
+  return (
+    <Login
+      onLogin={handleLogin}
+      errorMessage={authError}
+      loading={btnLoading}
+    />
+  );
+}
+
+// اگر صارف لاگ ان ہے تو نیچے آپ کا اصلی Master Log Dashboard کھلے گا
+return (
+  <div>
+    {/* آپ کا موجودہ ڈیش بورڈ کوڈ */}
+  </div>
+);
+};
   // --- Live Real-Time Clock & Date State ---
   const [currentTime, setCurrentTime] = useState(() => new Date());
 
