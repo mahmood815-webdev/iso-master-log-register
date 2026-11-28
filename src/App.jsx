@@ -53,7 +53,7 @@ import {
   downloadAsCSV
 } from './utils/backupHelper';
 import { supabase } from './supabaseClient';
-import AuthBox from './AuthBox';
+import Login from './components/Login';
 
 // --- ISO 19650 Standard Construction Document Types ---
 const DOCUMENT_TYPES = [
@@ -254,7 +254,7 @@ if (!session) {
 
 // اگر صارف لاگ ان ہے تو نیچے آپ کا اصلی Master Log Dashboard کھلے گا
 return (
-  <div>
+  <div className="min-h-screen bg-[#f3f6fa] bg-white border border-slate-200 text-slate-800">
     {/* آپ کا موجودہ ڈیش بورڈ کوڈ */}
   </div>
 );
