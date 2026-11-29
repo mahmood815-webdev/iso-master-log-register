@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { AuthBox } from "./AuthBox";
+import  AuthBox  from "./AuthBox";
 import {
   FileText,
   Plus,
