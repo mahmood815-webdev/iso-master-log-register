@@ -42,66 +42,75 @@ export default function AuthBox({ onAuthSuccess }) {
       setLoading(false);
     }
   }
-async function handleGoogleLogin() {
-  setErrorMsg("");
-  setLoading(true);
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: window.location.origin + window.location.pathname,
-    },
-  });
-  <button
-  type="button"
-  onClick={handleGoogleLogin}
-  disabled={loading}
-  className="w-full mt-3 py-2 px-4 rounded bg-white text-slate-800 border border-slate-300 font-medium hover:bg-sky-50"
->
-  Continue with Google
-</button>
-  if (error) {
-    setErrorMsg(error.message);
-    setLoading(false);
+
+  async function handleGoogleLogin() {
+    setErrorMsg('');
+    setMessage('');
+    setLoading(true);
+
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin + window.location.pathname,
+        },
+      });
+      if (error) throw error;
+    } catch (err) {
+      setErrorMsg(err.message || 'کوئی مسئلہ پیش آ گیا ہے۔');
+      setLoading(false);
+    }
   }
-}
+
   return (
-    <div style={{ maxWidth: 380, margin: '40px auto', padding: 24, border: '1px solid #333', borderRadius: 10 }}>
-      <h2>{isSignUp ? 'نیا اکاؤنٹ بنائیں (Sign Up)' : 'لاگ ان کریں (Sign In)'}</h2>
+    <div style={{ minHeight: '100vh', backgroundColor: 'skyblue', padding: 20 }}>
+      <div style={{ maxWidth: 380, margin: '40px auto', padding: 24, border: '1px solid #333', borderRadius: 10, backgroundColor: '#ffffff' }}>
+        <h2>{isSignUp ? 'نیا اکاؤنٹ بنائیں (Sign Up)' : 'لاگ ان کریں (Sign In)'}</h2>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <input
-          type="email"
-          placeholder="اپنا ای میل یا جی میل لکھیں"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          placeholder="پاس ورڈ (کم از کم 6 حروف)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        <button type="submit" disabled={loading}>
-          {loading ? 'انتظار کریں...' : isSignUp ? 'سائن اپ کریں' : 'لاگ ان کریں'}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <input
+            type="email"
+            placeholder="اپنا ای میل یا جی میل لکھیں"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <input
+            type="password"
+            placeholder="پاس ورڈ (کم از کم 6 حروف)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <button type="submit" disabled={loading}>
+            {loading ? 'انتظار کریں...' : isSignUp ? 'سائن اپ کریں' : 'لاگ ان کریں'}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          style={{ width: '100%', marginTop: 10, padding: '8px 12px', cursor: 'pointer' }}
+        >
+          Continue with Google
         </button>
-      </form>
 
-      {errorMsg && <p style={{ color: 'red', marginTop: 10 }}>{errorMsg}</p>}
-      {message && <p style={{ color: 'green', marginTop: 10 }}>{message}</p>}
+        {errorMsg && <p style={{ color: 'red', marginTop: 10 }}>{errorMsg}</p>}
+        {message && <p style={{ color: 'green', marginTop: 10 }}>{message}</p>}
 
-      <button
-        type="button"
-        onClick={() => {
-          setIsSignUp(!isSignUp);
-          setErrorMsg('');
-          setMessage('');
-        }}
-        style={{ marginTop: 14, background: 'transparent', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
-      >
-        {isSignUp ? 'پہلے سے اکاؤنٹ ہے؟ لاگ ان پر جائیں' : 'نیا صارف ہیں؟ اکاؤنٹ بنائیں'}
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            setIsSignUp(!isSignUp);
+            setErrorMsg('');
+            setMessage('');
+          }}
+          style={{ marginTop: 14, background: 'transparent', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+        >
+          {isSignUp ? 'پہلے سے اکاؤنٹ ہے؟ لاگ ان پر جائیں' : 'نیا صارف ہیں؟ اکاؤنٹ بنائیں'}
+        </button>
+      </div>
     </div>
   );
 }
