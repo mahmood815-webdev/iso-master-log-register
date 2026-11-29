@@ -42,7 +42,28 @@ export default function AuthBox({ onAuthSuccess }) {
       setLoading(false);
     }
   }
-
+async function handleGoogleLogin() {
+  setErrorMsg("");
+  setLoading(true);
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: window.location.origin + window.location.pathname,
+    },
+  });
+  <button
+  type="button"
+  onClick={handleGoogleLogin}
+  disabled={loading}
+  className="w-full mt-3 py-2 px-4 rounded bg-white text-slate-800 border border-slate-300 font-medium hover:bg-sky-50"
+>
+  Continue with Google
+</button>
+  if (error) {
+    setErrorMsg(error.message);
+    setLoading(false);
+  }
+}
   return (
     <div style={{ maxWidth: 380, margin: '40px auto', padding: 24, border: '1px solid #333', borderRadius: 10 }}>
       <h2>{isSignUp ? 'نیا اکاؤنٹ بنائیں (Sign Up)' : 'لاگ ان کریں (Sign In)'}</h2>
