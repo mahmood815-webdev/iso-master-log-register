@@ -254,7 +254,7 @@ if (!session) {
 
 // اگر صارف لاگ ان ہے تو نیچے آپ کا اصلی Master Log Dashboard کھلے گا
 return (
-  <div className="min-h-screen bg-[#f3f6fa] bg-white border border-slate-200 text-slate-800">
+  <div className="min-h-screen bg-[#f3f6fa] bg-skyblue border border-slate-200 text-slate-800">
     {/* آپ کا موجودہ ڈیش بورڈ کوڈ */}
   </div>
 );
