@@ -28,7 +28,7 @@ export default defineConfig({
         ]
       }
     }
-  },)],
+  )],
   base: process.env.VERCEL ? '/' : '/iso-master-log-register/', // '/mahmood815-webdev'
   build: {
     rollupOptions: {
