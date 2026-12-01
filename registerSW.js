@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/iso-master-log-register/sw.js', { scope: '/iso-master-log-register/' })})}
