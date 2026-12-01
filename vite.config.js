@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
-import react from 'vitejs/plugin-react'
+import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import tailwindcss from 'tailwindcss/vite'
+import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -33,7 +33,7 @@ export default defineConfig({
       }
     })
   ],
-  base: process.env.VERCEL ? '/' : '/iso-master-log-register/', // '/mahmood815-webdev'
+  base: process.env.VERCEL ? '/' : '/iso-master-log-register/',
   build: {
     rollupOptions: {
       output: {
