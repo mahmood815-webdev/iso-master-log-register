@@ -1,26 +1,30 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 export default function ContactSupport() {
-  const supportEmail = "mahmood815@gmail.com"; // اپنا اصل ای میل ایڈریس یہاں لکھیں
+  const supportEmail = "mahmood815@gmail.com";
 
+  const [isOpen, setIsOpen] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     subject: "",
     message: "",
   });
+  const [status, setStatus] = useState({ type: "", text: "" });
 
-  const [status, setStatus] = useState({
-    type: "", // "success" یا "error"
-    text: "",
-  });
+  // Escape دبانے پر Modal بند کرنے کی سہولت
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = (e) => {
@@ -34,155 +38,199 @@ export default function ContactSupport() {
     if (!cleanName || !cleanEmail || !cleanSubject || !cleanMessage) {
       setStatus({
         type: "error",
-        text: "براہِ کرم تمام لازمی خانے درست طریقے سے پُر کریں۔",
+        text: "براہِ کرم تمام خانے درست طریقے سے پُر کریں۔",
       });
       return;
     }
 
-    const mailSubject = encodeURIComponent(`[Support] ${cleanSubject}`);
-    const mailBody = encodeURIComponent(
-      `Name: ${cleanName}\nEmail: ${cleanEmail}\n\nMessage:\n${cleanMessage}`
-    );
+    const fullSubject = `[ISO Master Log Support] ${cleanSubject}`;
+    const fullBody =
+      `Name: ${cleanName}\n` +
+      `Reply Email: ${cleanEmail}\n\n` +
+      `Message:\n${cleanMessage}`;
 
-    const mailtoLink = `mailto:${supportEmail}?subject=${mailSubject}&body=${mailBody}`;
+    const mailtoUrl = `mailto:${supportEmail}?subject=${encodeURIComponent(
+      fullSubject
+    )}&body=${encodeURIComponent(fullBody)}`;
+
+    const gmailWebUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      supportEmail
+    )}&su=${encodeURIComponent(fullSubject)}&body=${encodeURIComponent(fullBody)}`;
 
     setStatus({
       type: "success",
-      text: "آپ کی سپورٹ درخواست تیار ہو گئی ہے۔ اگر آپ کی ای میل ایپ خود نہ کھلے تو نیچے دیے گئے بٹن سے براہِ راست ای میل کریں۔",
+      text: "ای میل ڈرافٹ تیار ہو گیا ہے! آپ کی ای میل ایپ یا براؤزر میں ای میل کھل رہی ہے۔",
     });
 
-    setFormData({
-      name: "",
-      email: "",
-      subject: "",
-      message: "",
-    });
+    // پہلے ڈیفالٹ ای میل ایپ (mailto) کھولنے کی کوشش
+    window.location.href = mailtoUrl;
 
-    try {
-      window.location.href = mailtoLink;
-    } catch {
-      // اگر براؤزر mailto بلاک کرے تو نیچے دیا گیا بٹن کام کرے گا
-    }
+    // اگر ڈیسک ٹاپ براؤزر میں mailto ایپ سیٹ نہ ہو تو نئے ٹیب میں Gmail بھی کھل جائے
+    setTimeout(() => {
+      window.open(gmailWebUrl, "_blank", "noopener,noreferrer");
+    }, 500);
   };
 
   return (
-    <section
-      id="contact-support"
-      className="w-full max-w-xl mx-auto p-6 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm"
-    >
-      <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-1">
-        Contact Support
-      </h2>
-      <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-        کسی بھی مدد، فیڈبیک یا مسئلے کے لیے نیچے فارم پُر کریں۔
-      </p>
+    <>
+      {/* Contact Support بٹن — Hover پر رنگ واضح بدلتا ہے */}
+      <button
+        type="button"
+        onClick={() => {
+          setStatus({ type: "", text: "" });
+          setIsOpen(true);
+        }}
+        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium
+                   bg-slate-800/90 text-slate-100 border border-slate-600/70
+                   hover:bg-blue-600 hover:text-white hover:border-blue-400 hover:shadow-md hover:shadow-blue-500/25
+                   active:scale-[0.98] transition-all duration-200 cursor-pointer"
+      >
+        <span>Contact Support</span>
+      </button>
 
-      {status.text && (
+      {/* علیحدہ Modal / Popup ونڈو (صرف کلک کرنے پر ظاہر ہوگی) */}
+      {isOpen && (
         <div
-          role="alert"
-          className={`mb-4 p-3.5 rounded-xl text-sm border ${
-            status.type === "success"
-              ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
-              : "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
-          }`}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
+          onClick={() => setIsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="contact-modal-title"
         >
-          {status.text}
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/50 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900">
+              <div>
+                <h2
+                  id="contact-modal-title"
+                  className="text-base font-semibold text-slate-900 dark:text-white"
+                >
+                  Contact Support
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  براہِ راست ای میل بھیجنے کے لیے فارم پُر کریں
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500
+                           hover:bg-rose-500 hover:text-white transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5">
+              {status.text && (
+                <div
+                  className={`mb-4 p-3 rounded-xl text-xs leading-relaxed border ${
+                    status.type === "success"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-rose-50 text-rose-800 border-rose-200"
+                  }`}
+                >
+                  {status.text}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    value={formData.name}
+                    onChange={handleChange}
+                    placeholder="اپنا نام لکھیں"
+                    className="w-full px-3.5 py-2 rounded-xl text-sm border border-slate-300 dark:border-slate-700
+                               bg-white dark:bg-slate-800 text-slate-900 dark:text-white
+                               focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="name@example.com"
+                    className="w-full px-3.5 py-2 rounded-xl text-sm border border-slate-300 dark:border-slate-700
+                               bg-white dark:bg-slate-800 text-slate-900 dark:text-white
+                               focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Subject
+                  </label>
+                  <input
+                    type="text"
+                    name="subject"
+                    required
+                    value={formData.subject}
+                    onChange={handleChange}
+                    placeholder="موضوع لکھیں"
+                    className="w-full px-3.5 py-2 rounded-xl text-sm border border-slate-300 dark:border-slate-700
+                               bg-white dark:bg-slate-800 text-slate-900 dark:text-white
+                               focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Message
+                  </label>
+                  <textarea
+                    name="message"
+                    rows={3}
+                    required
+                    value={formData.message}
+                    onChange={handleChange}
+                    placeholder="اپنا پیغام لکھیں..."
+                    className="w-full px-3.5 py-2 rounded-xl text-sm border border-slate-300 dark:border-slate-700
+                               bg-white dark:bg-slate-800 text-slate-900 dark:text-white
+                               focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 px-4 rounded-xl text-sm font-medium text-white
+                             bg-blue-600 hover:bg-blue-700 active:scale-[0.99]
+                             shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                >
+                  Send Support Email
+                </button>
+              </form>
+
+              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-center">
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline"
+                >
+                  براہِ راست ای میل ایپ کھولیں ({supportEmail})
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       )}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label
-            htmlFor="support-name"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1"
-          >
-            Name
-          </label>
-          <input
-            id="support-name"
-            type="text"
-            name="name"
-            required
-            value={formData.name}
-            onChange={handleChange}
-            placeholder="اپنا نام لکھیں"
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="support-email"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1"
-          >
-            Email
-          </label>
-          <input
-            id="support-email"
-            type="email"
-            name="email"
-            required
-            value={formData.email}
-            onChange={handleChange}
-            placeholder="name@example.com"
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="support-subject"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1"
-          >
-            Subject
-          </label>
-          <input
-            id="support-subject"
-            type="text"
-            name="subject"
-            required
-            value={formData.subject}
-            onChange={handleChange}
-            placeholder="موضوع لکھیں"
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="support-message"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1"
-          >
-            Message
-          </label>
-          <textarea
-            id="support-message"
-            name="message"
-            rows={4}
-            required
-            value={formData.message}
-            onChange={handleChange}
-            placeholder="اپنا پیغام لکھیں..."
-            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium transition cursor-pointer"
-        >
-          Send Support Email
-        </button>
-      </form>
-
-      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700 text-center">
-        <a
-          href={`mailto:${supportEmail}`}
-          className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
-        >
-          براہِ راست ای میل ایپ کھولیں ({supportEmail})
-        </a>
-      </div>
-    </section>
+    </>
   );
 }
