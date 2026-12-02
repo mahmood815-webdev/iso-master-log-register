@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
+import ContactSupport from "./components/ContactSupport";
 import {
   FileText,
   Plus,
@@ -1658,6 +1659,26 @@ return (
         </main>
       </div>
 
+// import ContactSupport from "./components/ContactSupport"; // فائل کے سب سے اوپر (already imported at the top)
+
+function App() {
+  return (
+    <div>
+      {/* آپ کا موجودہ Navbar اور باقی کوڈ */}
+
+      <main>
+        {/* آپ کے موجودہ سیکشنز / ٹیبلز */}
+
+        {/* 👇 یہاں پیسٹ کریں */}
+        <div className="my-8 px-4">
+          <ContactSupport />
+        </div>
+      </main>
+
+      <footer>...</footer>
+    </div>
+  );
+}
       {/* Footer with Links & Contact Popup Trigger */}
       <footer className="bg-slate-900 border-t border-slate-800 px-4 py-3 text-xs text-slate-400">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
