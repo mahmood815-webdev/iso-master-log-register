@@ -1657,7 +1657,6 @@ return (
             </div>
           </div>
           <div className="my-8 px-4">
-       <ContactSupport />
      </div>
         </main>
       </div>
@@ -1704,7 +1703,7 @@ return (
               className="px-2.5 py-1 rounded bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 text-[11px] flex items-center gap-1"
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Contact Support</span>
+              <span><ContactSupport/></span>
             </button>
           </div>
         </div>
