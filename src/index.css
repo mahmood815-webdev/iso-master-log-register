@@ -1,1 +1,4 @@
 @import "tailwindcss";
+
+/* Tailwind CSS v4 directive; class-based dark mode. Some CSS validators flag it as unknown. */
+@custom-variant dark (&:where(.dark, .dark *));
