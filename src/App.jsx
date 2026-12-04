@@ -322,23 +322,23 @@ return (
       return saved
         ? JSON.parse(saved)
         : {
-            websiteUrl: 'https://www.apexglobalconstruction.com',
-            linkedinUrl: 'https://www.linkedin.com',
-            whatsappUrl: 'https://wa.me/923000000000',
+            websiteUrl: 'https://github.com/mahmood815-webdev',
+            linkedinUrl: 'https://www.linkedin.com/in/mahmood815webdev/',
+            whatsappUrl: 'https://wa.me/923474477536',
             developerName: 'Mahmood Web Developer',
             developerUrl: 'https://github.com/mahmood815-webdev',
-            contactEmail: 'contact@apexglobalconstruction.com',
-            contactPhone: '+92 300 0000000'
+            contactEmail: 'mahmood815@gmail.com',
+            contactPhone: '+92 3474477536'
           };
     } catch {
       return {
-        websiteUrl: 'https://www.apexglobalconstruction.com',
-        linkedinUrl: 'https://www.linkedin.com',
-        whatsappUrl: 'https://wa.me/923000000000',
+        websiteUrl: 'https://github.com/mahmood815-webdev',
+        linkedinUrl: 'https://www.linkedin.com/in/mahmood815webdev/',
+        whatsappUrl: 'https://wa.me/923474477536',
         developerName: 'Mahmood Web Developer',
         developerUrl: 'https://github.com/mahmood815-webdev',
-        contactEmail: 'contact@apexglobalconstruction.com',
-        contactPhone: '+92 300 0000000'
+        contactEmail: 'mahmood815@gmail.com',
+        contactPhone: '+92 3474477536'
       };
     }
   });
