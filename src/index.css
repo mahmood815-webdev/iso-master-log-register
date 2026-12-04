@@ -1,5 +1,8 @@
 @import "tailwindcss";
-
+@theme {
+  --font-sans: "Inter", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
 /* Tailwind CSS v4 directive; class-based dark mode. Some CSS validators flag it as unknown. */
 /* css-disable-next-line unknownAtRules */
 /* stylelint-disable-next-line at-rule-no-unknown */
