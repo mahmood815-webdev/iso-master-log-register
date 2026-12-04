@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
-import ContactSupport from "./components/ContactSupport";
 import {
   FileText,
   Plus,
