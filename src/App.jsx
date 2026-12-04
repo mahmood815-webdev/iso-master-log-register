@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
+import NewDashboard from './NewDashboard'; // اگر components فولڈر میں ہے تو './components/NewDashboard' لکھیں
 import {
   FileText,
   Plus,
@@ -255,9 +256,7 @@ if (!session) {
 
 // اگر صارف لاگ ان ہے تو نیچے آپ کا اصلی Master Log Dashboard کھلے گا
 return (
-  <div className="min-h-screen bg-[#f3f6fa] bg-white border border-slate-200 text-slate-800">
-    {/* آپ کا موجودہ ڈیش بورڈ کوڈ */}
-  </div>
+  <NewDashboard />
 );
 };
   // --- Live Real-Time Clock & Date State ---
