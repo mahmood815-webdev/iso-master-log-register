@@ -1,12 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
 import NewDashboard from "./components/NewDashboard";
-function App() {
-  return (
-    <NewDashboard />
-  );
-}
-export default App;
 import {
   FileText,
   Plus,
