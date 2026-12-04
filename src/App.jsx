@@ -253,11 +253,6 @@ if (!session) {
     />
   );
 }
-
-// اگر صارف لاگ ان ہے تو نیچے آپ کا اصلی Master Log Dashboard کھلے گا
-return (
-  <NewDashboard />
-);
 };
   // --- Live Real-Time Clock & Date State ---
   const [currentTime, setCurrentTime] = useState(() => new Date());
