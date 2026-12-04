@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
-import NewDashboard from './NewDashboard'; // اگر components فولڈر میں ہے تو './components/NewDashboard' لکھیں
+import NewDashboard from "./components/NewDashboard";
 import {
   FileText,
   Plus,
