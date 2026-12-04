@@ -6,7 +6,7 @@ export default function ContactSupport({
   phone = "+923474477536",
   buttonLabel = "Contact Support",
 }) {
-  // Paste your real Web3Forms UUID access key here:
+  // اپنی درست Web3Forms UUID Access Key یہاں رکھیں
   const ACCESS_KEY = "YOUR_VALID_WEB3FORMS_UUID_KEY";
 
   const [isOpen, setIsOpen] = useState(false);
@@ -44,7 +44,7 @@ export default function ContactSupport({
     if (!cleanName || !cleanEmail || !cleanMessage) {
       setStatus({
         type: "error",
-        text: "Please enter your name, email, and message.",
+        text: "براہِ کرم نام، ای میل اور پیغام درج کریں۔",
       });
       return;
     }
@@ -54,7 +54,7 @@ export default function ContactSupport({
     if (!uuidRegex.test(ACCESS_KEY.trim())) {
       setStatus({
         type: "error",
-        text: "Please set a valid Web3Forms UUID access key in ContactSupport.jsx.",
+        text: "براہِ کرم ContactSupport.jsx میں درست Web3Forms UUID Access Key درج کریں۔",
       });
       return;
     }
@@ -85,19 +85,19 @@ export default function ContactSupport({
       if (result.success) {
         setStatus({
           type: "success",
-          text: "Your email has been sent directly! Confirmation received.",
+          text: "آپ کا پیغام کامیابی کے ساتھ ای میل پر بھیج دیا گیا ہے!",
         });
         setFormData({ name: "", email: "", subject: "", message: "" });
       } else {
         setStatus({
           type: "error",
-          text: result.message || "Could not send email. Please try again.",
+          text: result.message || "ای میل بھیجنے میں مسئلہ آیا۔",
         });
       }
     } catch {
       setStatus({
         type: "error",
-        text: "Network error while sending email. Please try again.",
+        text: "نیٹ ورک یا کنکشن کا مسئلہ ہے۔ دوبارہ کوشش کریں۔",
       });
     } finally {
       setIsSending(false);
@@ -126,7 +126,7 @@ export default function ContactSupport({
           onClick={() => setIsOpen(false)}
           role="dialog"
           aria-modal="true"
-          aria-labelledby="contact-support-modal-title"
+          aria-labelledby="support-dialog-heading"
         >
           <div
             className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl overflow-hidden text-left"
@@ -134,10 +134,7 @@ export default function ContactSupport({
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
               <div>
-                <h2
-                  id="contact-support-modal-title"
-                  className="text-sm font-semibold text-white"
-                >
+                <h2 id="support-dialog-heading" className="text-sm font-semibold text-white">
                   Contact Support
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
