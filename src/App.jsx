@@ -18,7 +18,8 @@ import {
   Code2,
   Briefcase,
   Pencil,
-  Eye
+  Eye,
+  BarChart3
 } from 'lucide-react';
 
 // Standard ISO 19650 Registers
@@ -47,7 +48,7 @@ const DEFAULT_REGISTERS = [
 
 const STATUS_OPTIONS = [
   'Approved (Code A)',
-  'Approved (Code B)',
+  'Approved as Noted (Code B)',
   'Under Review',
   'Action Required (Code C)',
   'Rejected (Code D)'
@@ -135,7 +136,7 @@ const INITIAL_ENTRIES = [
     boqNo: 'BOQ-05.1.4',
     discipline: 'Electrical / MEP',
     date: '2026-11-15',
-    status: 'Approved (Code B)',
+    status: 'Approved as Noted (Code B)',
     link: ''
   },
   {
@@ -164,6 +165,12 @@ const SOCIAL_PROFILES = {
   }
 };
 
+function normalizeStatusLabel(status) {
+  if (!status) return 'Under Review';
+  if (status === 'Approved (Code B)') return 'Approved as Noted (Code B)';
+  return status;
+}
+
 function readStorage(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -176,19 +183,20 @@ function readStorage(key, fallback) {
 }
 
 function getStatusBadgeClass(status) {
-  if (status === 'Approved (Code A)') {
-    return 'bg-emerald-900 text-emerald-100 border border-emerald-500/60';
+  const normalized = normalizeStatusLabel(status);
+  if (normalized === 'Approved (Code A)') {
+    return 'bg-emerald-900 text-emerald-100 border border-emerald-500/70';
   }
-  if (status === 'Approved (Code B)') {
-    return 'bg-teal-900 text-teal-100 border border-teal-500/60';
+  if (normalized === 'Approved as Noted (Code B)') {
+    return 'bg-sky-900 text-sky-100 border border-sky-400/70';
   }
-  if (status === 'Under Review') {
-    return 'bg-amber-900 text-amber-100 border border-amber-500/60';
+  if (normalized === 'Under Review') {
+    return 'bg-amber-900 text-amber-100 border border-amber-400/70';
   }
-  if (status === 'Rejected (Code D)') {
-    return 'bg-red-950 text-red-100 border border-red-500';
+  if (normalized === 'Rejected (Code D)') {
+    return 'bg-rose-950 text-rose-100 border border-rose-500';
   }
-  return 'bg-orange-900 text-orange-100 border border-orange-500/60';
+  return 'bg-orange-900 text-orange-100 border border-orange-400/70';
 }
 
 export default function App() {
@@ -208,7 +216,10 @@ export default function App() {
   });
   const [registers, setRegisters] = useState(() => readStorage('iso_registers', DEFAULT_REGISTERS));
   const [activeRegister, setActiveRegister] = useState('SUB');
-  const [entries, setEntries] = useState(() => readStorage('iso_entries', INITIAL_ENTRIES));
+  const [entries, setEntries] = useState(() => {
+    const loaded = readStorage('iso_entries', INITIAL_ENTRIES);
+    return loaded.map((item) => ({ ...item, status: normalizeStatusLabel(item.status) }));
+  });
   const [hseChecklist, setHseChecklist] = useState(() =>
     readStorage('iso_hse_checklist', DEFAULT_HSE_CHECKLIST)
   );
@@ -283,17 +294,18 @@ export default function App() {
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
 
+  // Construction UI/UX tokens: Blueprint Steel Blue + Safety Amber + Compliance Emerald + Alert Crimson
   const subtleBtnClass = darkMode
-    ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-blue-400 hover:text-white'
-    : 'bg-white border-slate-300 text-slate-800 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-950';
+    ? 'bg-slate-800/90 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-sky-400 hover:text-white'
+    : 'bg-white border-slate-300 text-slate-800 hover:bg-sky-50 hover:border-sky-500 hover:text-slate-950';
 
   const editBtnClass = darkMode
     ? 'bg-sky-950 border-sky-500 text-sky-100 hover:bg-sky-700 hover:text-white'
     : 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-600 hover:text-white';
 
   const inputClass = darkMode
-    ? 'bg-slate-800 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-blue-400'
-    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-500';
+    ? 'bg-slate-800/90 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-sky-400'
+    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-600';
 
   const handleOpenSocial = (platformKey) => {
     const profile = SOCIAL_PROFILES[platformKey];
@@ -381,7 +393,7 @@ export default function App() {
       dwgNo: item.dwgNo === 'N/A' ? '' : item.dwgNo,
       boqNo: item.boqNo === 'N/A' ? '' : item.boqNo,
       discipline: item.discipline,
-      status: item.status,
+      status: normalizeStatusLabel(item.status),
       link: item.link || ''
     });
     setShowNewEntryModal(true);
@@ -390,6 +402,8 @@ export default function App() {
   const handleSaveEntry = (e) => {
     e.preventDefault();
     if (!entryForm.title.trim()) return;
+
+    const normalizedStatus = normalizeStatusLabel(entryForm.status);
 
     if (editingEntryId) {
       setEntries((prev) =>
@@ -403,7 +417,7 @@ export default function App() {
                 dwgNo: entryForm.dwgNo.trim() || 'N/A',
                 boqNo: entryForm.boqNo.trim() || 'N/A',
                 discipline: entryForm.discipline,
-                status: entryForm.status,
+                status: normalizedStatus,
                 link: entryForm.link.trim()
               }
             : item
@@ -430,7 +444,7 @@ export default function App() {
       boqNo: entryForm.boqNo.trim() || 'N/A',
       discipline: entryForm.discipline,
       date: new Date().toISOString().split('T')[0],
-      status: entryForm.status,
+      status: normalizedStatus,
       link: entryForm.link.trim()
     };
 
@@ -478,16 +492,71 @@ export default function App() {
       (item.dwgNo && item.dwgNo.toLowerCase().includes(q)) ||
       (item.boqNo && item.boqNo.toLowerCase().includes(q)) ||
       item.discipline.toLowerCase().includes(q);
-    const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
+    const itemStatus = normalizeStatusLabel(item.status);
+    const matchesStatus = statusFilter === 'All' || itemStatus === statusFilter;
     const matchesDisc = disciplineFilter === 'All' || item.discipline === disciplineFilter;
     return matchesReg && matchesSearch && matchesStatus && matchesDisc;
   });
 
-  const codeACount = projectEntries.filter((e) => e.status === 'Approved (Code A)').length;
-  const codeBCount = projectEntries.filter((e) => e.status === 'Approved (Code B)').length;
-  const reviewCount = projectEntries.filter((e) => e.status === 'Under Review').length;
-  const codeCCount = projectEntries.filter((e) => e.status === 'Action Required (Code C)').length;
-  const codeDCount = projectEntries.filter((e) => e.status === 'Rejected (Code D)').length;
+  const codeACount = projectEntries.filter(
+    (e) => normalizeStatusLabel(e.status) === 'Approved (Code A)'
+  ).length;
+  const codeBCount = projectEntries.filter(
+    (e) => normalizeStatusLabel(e.status) === 'Approved as Noted (Code B)'
+  ).length;
+  const reviewCount = projectEntries.filter(
+    (e) => normalizeStatusLabel(e.status) === 'Under Review'
+  ).length;
+  const codeCCount = projectEntries.filter(
+    (e) => normalizeStatusLabel(e.status) === 'Action Required (Code C)'
+  ).length;
+  const codeDCount = projectEntries.filter(
+    (e) => normalizeStatusLabel(e.status) === 'Rejected (Code D)'
+  ).length;
+
+  const totalCount = projectEntries.length || 1;
+  const chartItems = [
+    {
+      label: 'Code A (Approved)',
+      filterValue: 'Approved (Code A)',
+      count: codeACount,
+      pct: Math.round((codeACount / totalCount) * 100),
+      barClass: 'bg-emerald-500',
+      textClass: 'text-emerald-700 dark:text-emerald-300'
+    },
+    {
+      label: 'Code B (As Noted)',
+      filterValue: 'Approved as Noted (Code B)',
+      count: codeBCount,
+      pct: Math.round((codeBCount / totalCount) * 100),
+      barClass: 'bg-sky-500',
+      textClass: 'text-sky-700 dark:text-sky-300'
+    },
+    {
+      label: 'Under Review',
+      filterValue: 'Under Review',
+      count: reviewCount,
+      pct: Math.round((reviewCount / totalCount) * 100),
+      barClass: 'bg-amber-500',
+      textClass: 'text-amber-700 dark:text-amber-300'
+    },
+    {
+      label: 'Code C (Action Req.)',
+      filterValue: 'Action Required (Code C)',
+      count: codeCCount,
+      pct: Math.round((codeCCount / totalCount) * 100),
+      barClass: 'bg-orange-500',
+      textClass: 'text-orange-700 dark:text-orange-300'
+    },
+    {
+      label: 'Code D (Rejected)',
+      filterValue: 'Rejected (Code D)',
+      count: codeDCount,
+      pct: Math.round((codeDCount / totalCount) * 100),
+      barClass: 'bg-rose-500',
+      textClass: 'text-rose-700 dark:text-rose-300'
+    }
+  ];
 
   return (
     <div
@@ -505,13 +574,13 @@ export default function App() {
       >
         <div className="max-w-[1600px] mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-sm shadow-sm">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-600 to-blue-800 text-white font-bold flex items-center justify-center text-sm shadow-sm">
               M!
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm">mahmood815-webdev</span>
-                <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100 font-semibold text-[11px]">
+                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200 border border-sky-300/60 dark:border-sky-700 font-semibold text-[11px]">
                   {selectedProjectId}
                 </span>
               </div>
@@ -533,7 +602,7 @@ export default function App() {
             }`}
           >
             <span className="flex items-center gap-1 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-blue-500" />
+              <Calendar className="w-3.5 h-3.5 text-sky-500" />
               {new Date().toLocaleDateString('en-US', {
                 weekday: 'short',
                 month: 'short',
@@ -553,7 +622,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setIsEditingLocation(false)}
-                  className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded cursor-pointer"
+                  className="px-2 py-0.5 bg-sky-600 hover:bg-sky-700 text-white rounded cursor-pointer"
                 >
                   Save
                 </button>
@@ -562,10 +631,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsEditingLocation(true)}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-blue-100/70 dark:hover:bg-slate-700 hover:text-blue-600 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-sky-100/70 dark:hover:bg-slate-700 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer"
                 title="Click to edit site location"
               >
-                <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                <MapPin className="w-3.5 h-3.5 text-amber-500" />
                 <span>{location}</span>
               </button>
             )}
@@ -660,7 +729,7 @@ export default function App() {
                 onClick={() => setShowNewProjectModal(true)}
                 className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
               >
-                <Plus className="w-3.5 h-3.5 text-blue-500" /> New Project
+                <Plus className="w-3.5 h-3.5 text-sky-500" /> New Project
               </button>
 
               <button
@@ -690,13 +759,13 @@ export default function App() {
                 onClick={() => setShowManageRegistersModal(true)}
                 className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
               >
-                <Layers className="w-3.5 h-3.5 text-indigo-500" /> Manage Registers (+/-)
+                <Layers className="w-3.5 h-3.5 text-amber-500" /> Manage Registers (+/-)
               </button>
 
               <button
                 type="button"
                 onClick={openCreateEntryModal}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-colors cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> New{' '}
                 {activeRegister === 'ALL' ? 'SUB' : activeRegister} Entry
@@ -726,7 +795,7 @@ export default function App() {
               type="button"
               onClick={() => setShowManageRegistersModal(true)}
               title="Add or remove custom ISO registers"
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] transition-colors cursor-pointer"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold text-[11px] transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3" /> Add
             </button>
@@ -766,17 +835,17 @@ export default function App() {
                     onClick={() => setActiveRegister(reg.code)}
                     className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg font-medium text-xs transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-blue-600 text-white'
+                        ? 'bg-sky-600 text-white'
                         : darkMode
                         ? 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                        : 'text-slate-700 hover:bg-blue-50 hover:text-blue-950'
+                        : 'text-slate-700 hover:bg-sky-50 hover:text-slate-950'
                     }`}
                   >
                     <span className="truncate">{reg.name}</span>
                     <span
                       className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold ml-1 ${
                         isActive
-                          ? 'bg-blue-500 text-white'
+                          ? 'bg-sky-500 text-white'
                           : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                       }`}
                     >
@@ -791,14 +860,14 @@ export default function App() {
 
         {/* Right Content Area */}
         <section className="lg:col-span-9 xl:col-span-10 space-y-3 min-w-0">
-          {/* Separate Status KPI Strip (Includes Code D Rejected separately) */}
+          {/* Status KPI Strip (Code B = Approved as Noted, Code D = Rejected) */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
             <button
               type="button"
               onClick={() => setStatusFilter('All')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-slate-500 ${
                 statusFilter === 'All'
-                  ? 'ring-2 ring-blue-500 border-blue-500'
+                  ? 'ring-2 ring-sky-500 border-sky-500'
                   : darkMode
                   ? 'border-slate-700 hover:border-slate-500'
                   : 'border-slate-200 hover:border-slate-300'
@@ -813,7 +882,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setStatusFilter('Approved (Code A)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-emerald-500 ${
                 statusFilter === 'Approved (Code A)'
                   ? 'ring-2 ring-emerald-500 border-emerald-500'
                   : darkMode
@@ -829,17 +898,17 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setStatusFilter('Approved (Code B)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                statusFilter === 'Approved (Code B)'
-                  ? 'ring-2 ring-teal-500 border-teal-500'
+              onClick={() => setStatusFilter('Approved as Noted (Code B)')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-sky-500 ${
+                statusFilter === 'Approved as Noted (Code B)'
+                  ? 'ring-2 ring-sky-500 border-sky-500'
                   : darkMode
-                  ? 'border-slate-700 hover:border-teal-500'
-                  : 'border-slate-200 hover:border-teal-300'
+                  ? 'border-slate-700 hover:border-sky-500'
+                  : 'border-slate-200 hover:border-sky-300'
               } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className="text-[11px] text-teal-700 dark:text-teal-300 font-semibold">
-                Approved (Code B)
+              <p className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold">
+                Approved as Noted (B)
               </p>
               <p className="text-lg font-bold mt-0.5">{codeBCount}</p>
             </button>
@@ -847,7 +916,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setStatusFilter('Under Review')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-amber-500 ${
                 statusFilter === 'Under Review'
                   ? 'ring-2 ring-amber-500 border-amber-500'
                   : darkMode
@@ -864,7 +933,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setStatusFilter('Action Required (Code C)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-orange-500 ${
                 statusFilter === 'Action Required (Code C)'
                   ? 'ring-2 ring-orange-500 border-orange-500'
                   : darkMode
@@ -881,21 +950,75 @@ export default function App() {
             <button
               type="button"
               onClick={() => setStatusFilter('Rejected (Code D)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-rose-500 ${
                 statusFilter === 'Rejected (Code D)'
-                  ? 'ring-2 ring-red-500 border-red-500'
+                  ? 'ring-2 ring-rose-500 border-rose-500'
                   : darkMode
-                  ? 'border-red-900/80 hover:border-red-500'
-                  : 'border-red-200 hover:border-red-400'
+                  ? 'border-rose-900/80 hover:border-rose-500'
+                  : 'border-rose-200 hover:border-rose-400'
               } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className="text-[11px] text-red-700 dark:text-red-300 font-semibold">
+              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold">
                 Rejected (Code D)
               </p>
-              <p className="text-lg font-bold mt-0.5 text-red-700 dark:text-red-300">
+              <p className="text-lg font-bold mt-0.5 text-rose-700 dark:text-rose-300">
                 {codeDCount}
               </p>
             </button>
+          </div>
+
+          {/* Construction Submittal Status Graph */}
+          <div
+            className={`p-3 rounded-xl border ${
+              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-sky-500" />
+                <h3 className="font-bold text-xs uppercase tracking-wider">
+                  Submittal Approval & Code Distribution Graph
+                </h3>
+              </div>
+              <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                Click any bar to filter records • Project: {selectedProjectId}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+              {chartItems.map((bar) => {
+                const isSelected = statusFilter === bar.filterValue;
+                return (
+                  <button
+                    key={bar.label}
+                    type="button"
+                    onClick={() =>
+                      setStatusFilter(isSelected ? 'All' : bar.filterValue)
+                    }
+                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/40 dark:bg-slate-800'
+                        : darkMode
+                        ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
+                        : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                      <span className={`${bar.textClass} truncate`}>{bar.label}</span>
+                      <span>
+                        {bar.count} ({bar.pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
+                        style={{ width: `${bar.pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Search & Filter Bar */}
@@ -963,7 +1086,7 @@ export default function App() {
                 {registers.find((r) => r.code === activeRegister)?.name}
               </h2>
               <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Showing {filteredEntries.length} entries • Codes A, B, C & D shown separately
+                Showing {filteredEntries.length} entries • Code B: Approved as Noted
               </span>
             </div>
 
@@ -1009,17 +1132,18 @@ export default function App() {
                     filteredEntries.map((item) => {
                       const rowBg = darkMode
                         ? 'bg-slate-900 text-slate-100 group-hover:bg-slate-800'
-                        : 'bg-white text-slate-800 group-hover:bg-blue-50';
+                        : 'bg-white text-slate-800 group-hover:bg-sky-50';
+                      const displayStatus = normalizeStatusLabel(item.status);
                       return (
                         <tr
                           key={item.id}
                           className={`group transition-colors ${
                             darkMode
                               ? 'text-slate-100 hover:bg-slate-800/95'
-                              : 'text-slate-800 hover:bg-blue-50/90'
+                              : 'text-slate-800 hover:bg-sky-50/90'
                           }`}
                         >
-                          <td className="py-2 px-2.5 font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap text-xs">
+                          <td className="py-2 px-2.5 font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap text-xs">
                             {item.id}
                           </td>
                           <td className="py-2 px-1.5 whitespace-nowrap font-medium text-xs">
@@ -1046,10 +1170,10 @@ export default function App() {
                           <td className="py-2 px-2 whitespace-nowrap">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(
-                                item.status
+                                displayStatus
                               )}`}
                             >
-                              {item.status}
+                              {displayStatus}
                             </span>
                           </td>
                           <td
@@ -1080,7 +1204,7 @@ export default function App() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title="Open attached document link"
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-medium transition-colors"
                                 >
                                   <ExternalLink className="w-3 h-3" /> Open
                                 </a>
@@ -1127,7 +1251,7 @@ export default function App() {
               href="https://github.com/mahmood815-webdev"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              className="font-bold text-sky-600 dark:text-sky-400 hover:underline"
             >
               mahmood815-webdev
             </a>{' '}
@@ -1211,7 +1335,7 @@ export default function App() {
             <div className="space-y-2 text-xs">
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Document ID:</span>
-                <span className="col-span-2 font-bold text-blue-600 dark:text-blue-300">
+                <span className="col-span-2 font-bold text-sky-700 dark:text-sky-300">
                   {viewEntry.id}
                 </span>
               </div>
@@ -1243,7 +1367,7 @@ export default function App() {
                       viewEntry.status
                     )}`}
                   >
-                    {viewEntry.status}
+                    {normalizeStatusLabel(viewEntry.status)}
                   </span>
                 </span>
               </div>
@@ -1255,7 +1379,7 @@ export default function App() {
                       href={viewEntry.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-600 dark:text-blue-400 underline"
+                      className="text-sky-600 dark:text-sky-400 underline"
                     >
                       {viewEntry.link}
                     </a>
@@ -1280,7 +1404,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setViewEntry(null)}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold cursor-pointer"
               >
                 Close
               </button>
@@ -1334,7 +1458,7 @@ export default function App() {
                         : 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100/70'
                       : darkMode
                       ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-800 hover:border-slate-500'
-                      : 'bg-slate-50 border-slate-200 hover:bg-blue-50/60 hover:border-blue-300'
+                      : 'bg-slate-50 border-slate-200 hover:bg-sky-50/60 hover:border-sky-300'
                   }`}
                 >
                   <div className="mt-0.5 text-emerald-500 shrink-0">
@@ -1351,7 +1475,7 @@ export default function App() {
                         className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
                           darkMode
                             ? 'bg-slate-900 text-sky-300 border border-slate-700'
-                            : 'bg-white text-blue-800 border border-blue-200'
+                            : 'bg-white text-sky-900 border border-sky-200'
                         }`}
                       >
                         {item.isoRef}
@@ -1376,7 +1500,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowHseModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs cursor-pointer"
               >
                 Save & Close
               </button>
@@ -1396,7 +1520,7 @@ export default function App() {
           >
             <div className="flex justify-between items-center border-b pb-2.5 mb-3 dark:border-slate-700">
               <h3 className="text-base font-bold flex items-center gap-2">
-                <Info className="w-4 h-4 text-blue-500" /> Project Information
+                <Info className="w-4 h-4 text-sky-500" /> Project Information
               </h3>
               <button
                 type="button"
@@ -1409,7 +1533,7 @@ export default function App() {
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Project Code:</span>
-                <span className="col-span-2 font-bold text-blue-600 dark:text-blue-400">
+                <span className="col-span-2 font-bold text-sky-700 dark:text-sky-400">
                   {currentProject.id}
                 </span>
               </div>
@@ -1444,7 +1568,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowProjectInfoModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
               >
                 Close
               </button>
@@ -1537,7 +1661,7 @@ export default function App() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+                  className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
                 >
                   Save Project
                 </button>
@@ -1693,7 +1817,7 @@ export default function App() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+                  className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
                 >
                   {editingEntryId ? 'Update Record' : 'Save Record'}
                 </button>
@@ -1743,7 +1867,7 @@ export default function App() {
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
@@ -1756,7 +1880,7 @@ export default function App() {
                   <div
                     key={reg.code}
                     className={`flex items-center justify-between px-3 py-2 transition-colors ${
-                      darkMode ? 'hover:bg-slate-800' : 'hover:bg-blue-50/70'
+                      darkMode ? 'hover:bg-slate-800' : 'hover:bg-sky-50/70'
                     }`}
                   >
                     <span>
