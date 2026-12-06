@@ -51,10 +51,15 @@ export default function App() {
 
   // اگر آپ ابھی لاگ ان اسکرین کے بغیر سیدھا نیا ڈیش بورڈ دیکھنا چاہتے ہیں تو نیچے والی شرط ہٹا کر صرف <NewDashboard onLogout={handleLogout} /> رکھ سکتے ہیں
   if (!session) {
-   return  <AuthBox onAuthSuccess={handleLoginSuccess} />;
+    return <AuthBox onAuthSuccess={handleLoginSuccess} />;
   }
 
-  return <NewDashboard onLogout={handleLogout} />;
+  return (
+    <NewDashboard
+      onLogout={handleLogout}
+      onNewEntry={() => console.log("New Entry clicked")}
+      onCompanyLogo={() => console.log("Company & Logo clicked")}
+      onJsonBackup={() => console.log("JSON Backup clicked")}
       onRestoreJson={() => console.log("Restore JSON clicked")}
       onExportCsv={() => console.log("Export CSV clicked")}
       onExportLogs={() => console.log("Export Logs JSON clicked")}
