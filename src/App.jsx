@@ -19,7 +19,9 @@ import {
   Briefcase,
   Pencil,
   Eye,
-  BarChart3
+  BarChart3,
+  HardHat,
+  Download
 } from 'lucide-react';
 
 // Standard ISO 19650 Registers
@@ -52,6 +54,15 @@ const STATUS_OPTIONS = [
   'Under Review',
   'Action Required (Code C)',
   'Rejected (Code D)'
+];
+
+const DISCIPLINE_OPTIONS = [
+  'Civil / Structure',
+  'Architecture',
+  'Mechanical / HVAC',
+  'Electrical / MEP',
+  'QA / QC',
+  'HSE / Safety'
 ];
 
 // ISO 45001 & ISO 19650 Construction Management Checklist
@@ -169,6 +180,11 @@ function normalizeStatusLabel(status) {
   if (!status) return 'Under Review';
   if (status === 'Approved (Code B)') return 'Approved as Noted (Code B)';
   return status;
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 function readStorage(key, fallback) {
@@ -294,7 +310,6 @@ export default function App() {
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
 
-  // Construction UI/UX tokens: Blueprint Steel Blue + Safety Amber + Compliance Emerald + Alert Crimson
   const subtleBtnClass = darkMode
     ? 'bg-slate-800/90 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-sky-400 hover:text-white'
     : 'bg-white border-slate-300 text-slate-800 hover:bg-sky-50 hover:border-sky-500 hover:text-slate-950';
@@ -377,7 +392,7 @@ export default function App() {
       title: '',
       dwgNo: '',
       boqNo: '',
-      discipline: 'Civil / Structure',
+      discipline: disciplineFilter === 'All' ? 'Civil / Structure' : disciplineFilter,
       status: 'Under Review',
       link: ''
     });
@@ -498,6 +513,53 @@ export default function App() {
     return matchesReg && matchesSearch && matchesStatus && matchesDisc;
   });
 
+  const handleExportCsv = () => {
+    if (filteredEntries.length === 0) {
+      alert('No records available to export under current filters.');
+      return;
+    }
+
+    const headers = [
+      'Doc ID',
+      'Project ID',
+      'Register',
+      'Revision',
+      'Title',
+      'Drawing No.',
+      'BOQ Ref',
+      'Discipline',
+      'Date',
+      'Status',
+      'Document Link'
+    ];
+
+    const rows = filteredEntries.map((item) => [
+      escapeCsvCell(item.id),
+      escapeCsvCell(item.projectId),
+      escapeCsvCell(item.register),
+      escapeCsvCell(item.rev),
+      escapeCsvCell(item.title),
+      escapeCsvCell(item.dwgNo),
+      escapeCsvCell(item.boqNo),
+      escapeCsvCell(item.discipline),
+      escapeCsvCell(item.date),
+      escapeCsvCell(normalizeStatusLabel(item.status)),
+      escapeCsvCell(item.link || '')
+    ]);
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().split('T')[0];
+    const linkEl = document.createElement('a');
+    linkEl.href = url;
+    linkEl.setAttribute('download', `${selectedProjectId}-${activeRegister}-Master-Log-${stamp}.csv`);
+    document.body.appendChild(linkEl);
+    linkEl.click();
+    document.body.removeChild(linkEl);
+    URL.revokeObjectURL(url);
+  };
+
   const codeACount = projectEntries.filter(
     (e) => normalizeStatusLabel(e.status) === 'Approved (Code A)'
   ).length;
@@ -515,7 +577,7 @@ export default function App() {
   ).length;
 
   const totalCount = projectEntries.length || 1;
-  const chartItems = [
+  const statusChartItems = [
     {
       label: 'Code A (Approved)',
       filterValue: 'Approved (Code A)',
@@ -557,6 +619,28 @@ export default function App() {
       textClass: 'text-rose-700 dark:text-rose-300'
     }
   ];
+
+  const disciplinePalette = [
+    { barClass: 'bg-blue-600', textClass: 'text-blue-700 dark:text-blue-300' },
+    { barClass: 'bg-indigo-500', textClass: 'text-indigo-700 dark:text-indigo-300' },
+    { barClass: 'bg-cyan-500', textClass: 'text-cyan-700 dark:text-cyan-300' },
+    { barClass: 'bg-amber-500', textClass: 'text-amber-700 dark:text-amber-300' },
+    { barClass: 'bg-emerald-600', textClass: 'text-emerald-700 dark:text-emerald-300' },
+    { barClass: 'bg-rose-500', textClass: 'text-rose-700 dark:text-rose-300' }
+  ];
+
+  const disciplineChartItems = DISCIPLINE_OPTIONS.map((disc, idx) => {
+    const count = projectEntries.filter((e) => e.discipline === disc).length;
+    const pct = Math.round((count / totalCount) * 100);
+    const palette = disciplinePalette[idx % disciplinePalette.length];
+    return {
+      label: disc,
+      count,
+      pct,
+      barClass: palette.barClass,
+      textClass: palette.textClass
+    };
+  });
 
   return (
     <div
@@ -860,7 +944,7 @@ export default function App() {
 
         {/* Right Content Area */}
         <section className="lg:col-span-9 xl:col-span-10 space-y-3 min-w-0">
-          {/* Status KPI Strip (Code B = Approved as Noted, Code D = Rejected) */}
+          {/* Status KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
             <button
               type="button"
@@ -967,57 +1051,110 @@ export default function App() {
             </button>
           </div>
 
-          {/* Construction Submittal Status Graph */}
-          <div
-            className={`p-3 rounded-xl border ${
-              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <div className="flex items-center gap-1.5">
-                <BarChart3 className="w-4 h-4 text-sky-500" />
-                <h3 className="font-bold text-xs uppercase tracking-wider">
-                  Submittal Approval & Code Distribution Graph
-                </h3>
+          {/* Analytics Graphs: Status & Discipline */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            {/* Submittal Approval & Code Graph */}
+            <div
+              className={`p-3 rounded-xl border ${
+                darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <BarChart3 className="w-4 h-4 text-sky-500" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">
+                    Submittal Status & Code Distribution
+                  </h3>
+                </div>
+                <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Click bar to filter status
+                </span>
               </div>
-              <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Click any bar to filter records • Project: {selectedProjectId}
-              </span>
+
+              <div className="space-y-2">
+                {statusChartItems.map((bar) => {
+                  const isSelected = statusFilter === bar.filterValue;
+                  return (
+                    <button
+                      key={bar.label}
+                      type="button"
+                      onClick={() => setStatusFilter(isSelected ? 'All' : bar.filterValue)}
+                      className={`w-full p-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/50 dark:bg-slate-800'
+                          : darkMode
+                          ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
+                          : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <span className={bar.textClass}>{bar.label}</span>
+                        <span>
+                          {bar.count} ({bar.pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
+                          style={{ width: `${bar.pct}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
-              {chartItems.map((bar) => {
-                const isSelected = statusFilter === bar.filterValue;
-                return (
-                  <button
-                    key={bar.label}
-                    type="button"
-                    onClick={() =>
-                      setStatusFilter(isSelected ? 'All' : bar.filterValue)
-                    }
-                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/40 dark:bg-slate-800'
-                        : darkMode
-                        ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
-                        : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
-                      <span className={`${bar.textClass} truncate`}>{bar.label}</span>
-                      <span>
-                        {bar.count} ({bar.pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
-                        style={{ width: `${bar.pct}%` }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
+            {/* Discipline Distribution Graph */}
+            <div
+              className={`p-3 rounded-xl border ${
+                darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <HardHat className="w-4 h-4 text-amber-500" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">
+                    Discipline Workload Distribution
+                  </h3>
+                </div>
+                <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Click bar to filter discipline
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {disciplineChartItems.map((bar) => {
+                  const isSelected = disciplineFilter === bar.label;
+                  return (
+                    <button
+                      key={bar.label}
+                      type="button"
+                      onClick={() => setDisciplineFilter(isSelected ? 'All' : bar.label)}
+                      className={`w-full p-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-amber-500 ring-1 ring-amber-500 bg-amber-50/40 dark:bg-slate-800'
+                          : darkMode
+                          ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
+                          : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <span className={bar.textClass}>{bar.label}</span>
+                        <span>
+                          {bar.count} ({bar.pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
+                          style={{ width: `${bar.pct}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -1053,12 +1190,11 @@ export default function App() {
               className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
             >
               <option value="All">All Disciplines</option>
-              <option value="Civil / Structure">Civil / Structure</option>
-              <option value="Architecture">Architecture</option>
-              <option value="Mechanical / HVAC">Mechanical / HVAC</option>
-              <option value="Electrical / MEP">Electrical / MEP</option>
-              <option value="QA / QC">QA / QC</option>
-              <option value="HSE / Safety">HSE / Safety</option>
+              {DISCIPLINE_OPTIONS.map((disc) => (
+                <option key={disc} value={disc}>
+                  {disc}
+                </option>
+              ))}
             </select>
 
             <select
@@ -1085,9 +1221,22 @@ export default function App() {
               <h2 className="font-bold text-sm">
                 {registers.find((r) => r.code === activeRegister)?.name}
               </h2>
-              <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Showing {filteredEntries.length} entries • Code B: Approved as Noted
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  Showing {filteredEntries.length} entries
+                  {disciplineFilter !== 'All' ? ` • Discipline: ${disciplineFilter}` : ''}
+                  {statusFilter !== 'All' ? ` • Status: ${statusFilter}` : ''}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  title="Download filtered records as CSV for Excel"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1767,12 +1916,11 @@ export default function App() {
                     onChange={(e) => setEntryForm({ ...entryForm, discipline: e.target.value })}
                     className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   >
-                    <option>Civil / Structure</option>
-                    <option>Architecture</option>
-                    <option>Mechanical / HVAC</option>
-                    <option>Electrical / MEP</option>
-                    <option>QA / QC</option>
-                    <option>HSE / Safety</option>
+                    {DISCIPLINE_OPTIONS.map((disc) => (
+                      <option key={disc} value={disc}>
+                        {disc}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
