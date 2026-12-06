@@ -15,8 +15,8 @@ import {
   Layers,
   CheckSquare,
   Square,
-  Github,
-  Linkedin
+  Code2,
+  Briefcase
 } from 'lucide-react';
 
 // Standard ISO 19650 Registers
@@ -166,18 +166,15 @@ function readStorage(key, fallback) {
 }
 
 export default function App() {
-  // Theme & Location
   const [darkMode, setDarkMode] = useState(false);
   const [location, setLocation] = useState('Alipur, Pakistan • 23°C Clear');
   const [isEditingLocation, setIsEditingLocation] = useState(false);
 
-  // Social Link Live Status
   const [socialStatus, setSocialStatus] = useState({
     type: 'ready',
     text: 'Profiles ready — opens in a new browser window'
   });
 
-  // Persistent Data States
   const [projects, setProjects] = useState(() => readStorage('iso_projects', DEFAULT_PROJECTS));
   const [selectedProjectId, setSelectedProjectId] = useState(() => {
     const initial = readStorage('iso_projects', DEFAULT_PROJECTS);
@@ -190,19 +187,16 @@ export default function App() {
     readStorage('iso_hse_checklist', DEFAULT_HSE_CHECKLIST)
   );
 
-  // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [disciplineFilter, setDisciplineFilter] = useState('All');
 
-  // Modals
   const [showHseModal, setShowHseModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showProjectInfoModal, setShowProjectInfoModal] = useState(false);
   const [showNewEntryModal, setShowNewEntryModal] = useState(false);
   const [showManageRegistersModal, setShowManageRegistersModal] = useState(false);
 
-  // Forms
   const [newProj, setNewProj] = useState({
     id: '',
     name: '',
@@ -224,7 +218,6 @@ export default function App() {
   const [newRegCode, setNewRegCode] = useState('');
   const [newRegName, setNewRegName] = useState('');
 
-  // Sync to localStorage
   useEffect(() => {
     try {
       localStorage.setItem('iso_projects', JSON.stringify(projects));
@@ -260,12 +253,15 @@ export default function App() {
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
 
-  // Open GitHub or LinkedIn in a new browser window and update status
   const handleOpenSocial = (platformKey) => {
     const profile = SOCIAL_PROFILES[platformKey];
     if (!profile) return;
 
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const timeStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
     const newWin = window.open(profile.url, '_blank', 'noopener,noreferrer');
 
     if (newWin) {
@@ -281,14 +277,12 @@ export default function App() {
     }
   };
 
-  // HSE Checklist Toggle
   const toggleHseItem = (id) => {
     setHseChecklist((prev) =>
       prev.map((item) => (item.id === id ? { ...item, checked: !item.checked } : item))
     );
   };
 
-  // Add Project
   const handleAddProject = (e) => {
     e.preventDefault();
     if (!newProj.id.trim() || !newProj.name.trim()) return;
@@ -309,7 +303,6 @@ export default function App() {
     setShowNewProjectModal(false);
   };
 
-  // Delete Project
   const handleDeleteProject = () => {
     if (projects.length <= 1) {
       alert('At least one active project is required.');
@@ -322,7 +315,6 @@ export default function App() {
     }
   };
 
-  // Add Record Entry
   const handleAddEntry = (e) => {
     e.preventDefault();
     if (!entryForm.title.trim()) return;
@@ -360,14 +352,12 @@ export default function App() {
     setShowNewEntryModal(false);
   };
 
-  // Delete Record Entry
   const handleDeleteEntry = (id) => {
     if (window.confirm('Delete this document record?')) {
       setEntries((prev) => prev.filter((item) => item.id !== id));
     }
   };
 
-  // Add Custom Register
   const handleAddRegister = (e) => {
     e.preventDefault();
     if (!newRegCode.trim() || !newRegName.trim()) return;
@@ -381,7 +371,6 @@ export default function App() {
     setNewRegName('');
   };
 
-  // Remove Custom Register
   const handleRemoveRegister = (code) => {
     if (code === 'ALL' || code === 'SUB') {
       alert('Core registers (ALL / SUB) cannot be removed.');
@@ -391,7 +380,6 @@ export default function App() {
     if (activeRegister === code) setActiveRegister('ALL');
   };
 
-  // Filtered Entries
   const projectEntries = entries.filter((e) => e.projectId === selectedProjectId);
 
   const filteredEntries = projectEntries.filter((item) => {
@@ -495,7 +483,6 @@ export default function App() {
 
           {/* Right Utility Controls + Social Profile Buttons */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* GitHub Button */}
             <button
               type="button"
               onClick={() => handleOpenSocial('github')}
@@ -506,11 +493,10 @@ export default function App() {
                   : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
               }`}
             >
-              <Github className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Code2 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
               <span>GitHub</span>
             </button>
 
-            {/* LinkedIn Button */}
             <button
               type="button"
               onClick={() => handleOpenSocial('linkedin')}
@@ -521,11 +507,10 @@ export default function App() {
                   : 'bg-white border-sky-200 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
               }`}
             >
-              <Linkedin className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Briefcase className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
               <span>LinkedIn</span>
             </button>
 
-            {/* Dark / Light Mode Toggle */}
             <button
               type="button"
               onClick={() => setDarkMode(!darkMode)}
@@ -539,7 +524,6 @@ export default function App() {
               {darkMode ? 'Light' : 'Dark'}
             </button>
 
-            {/* HSE Checklist Button */}
             <button
               type="button"
               onClick={() => setShowHseModal(true)}
@@ -548,7 +532,6 @@ export default function App() {
               <ShieldCheck className="w-3.5 h-3.5" /> HSE {checkedHseCount}/{hseChecklist.length}
             </button>
 
-            {/* Logout Button */}
             <button
               type="button"
               onClick={() => alert('Session Saved & Logged Out')}
@@ -682,7 +665,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Quick Dropdown Selector */}
           <div className="mb-2">
             <select
               value={activeRegister}
@@ -707,7 +689,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Register List */}
           <ul className="space-y-0.5 max-h-[540px] overflow-y-auto pr-1">
             {registers.map((reg) => {
               const count =
@@ -747,7 +728,6 @@ export default function App() {
 
         {/* Right Content Area */}
         <section className="lg:col-span-9 space-y-3">
-          {/* KPI Summary Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div
               className={`p-3 rounded-xl border ${
@@ -797,7 +777,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Search & Filter Bar */}
           <div
             className={`p-2.5 rounded-xl border flex flex-wrap items-center gap-2 ${
               darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
@@ -862,7 +841,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* Register Data Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
               darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
@@ -1006,7 +984,6 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* GitHub Button */}
             <button
               type="button"
               onClick={() => handleOpenSocial('github')}
@@ -1016,12 +993,11 @@ export default function App() {
                   : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
               }`}
             >
-              <Github className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Code2 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
               <span>GitHub</span>
               <ExternalLink className="w-3 h-3 opacity-70" />
             </button>
 
-            {/* LinkedIn Button */}
             <button
               type="button"
               onClick={() => handleOpenSocial('linkedin')}
@@ -1031,12 +1007,11 @@ export default function App() {
                   : 'bg-sky-50/70 border-sky-200 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
               }`}
             >
-              <Linkedin className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Briefcase className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
               <span>LinkedIn</span>
               <ExternalLink className="w-3 h-3 opacity-70" />
             </button>
 
-            {/* Live Updated Status Indicator */}
             <span
               role="status"
               aria-live="polite"
@@ -1063,7 +1038,6 @@ export default function App() {
 
       {/* ================= MODALS ================= */}
 
-      {/* 1. HSE & ISO Construction Management Checklist Modal */}
       {showHseModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div
@@ -1160,7 +1134,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 2. Project Information Modal */}
       {showProjectInfoModal && currentProject && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1239,7 +1212,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. Create New Project Modal */}
       {showNewProjectModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1334,7 +1306,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 4. Add New Record Entry Modal */}
       {showNewEntryModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1482,7 +1453,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 5. Manage Registers Modal (+/-) */}
       {showManageRegistersModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
