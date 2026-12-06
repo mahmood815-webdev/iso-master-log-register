@@ -16,7 +16,9 @@ import {
   CheckSquare,
   Square,
   Code2,
-  Briefcase
+  Briefcase,
+  Pencil,
+  Eye
 } from 'lucide-react';
 
 // Standard ISO 19650 Registers
@@ -191,11 +193,14 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [disciplineFilter, setDisciplineFilter] = useState('All');
 
+  // Modals & Read/Edit States
   const [showHseModal, setShowHseModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showProjectInfoModal, setShowProjectInfoModal] = useState(false);
   const [showNewEntryModal, setShowNewEntryModal] = useState(false);
   const [showManageRegistersModal, setShowManageRegistersModal] = useState(false);
+  const [viewEntry, setViewEntry] = useState(null);
+  const [editingEntryId, setEditingEntryId] = useState(null);
 
   const [newProj, setNewProj] = useState({
     id: '',
@@ -205,6 +210,7 @@ export default function App() {
     contractor: '',
     location: ''
   });
+
   const [entryForm, setEntryForm] = useState({
     register: 'SUB',
     rev: 'Rev 0',
@@ -215,6 +221,7 @@ export default function App() {
     status: 'Under Review',
     link: ''
   });
+
   const [newRegCode, setNewRegCode] = useState('');
   const [newRegName, setNewRegName] = useState('');
 
@@ -222,7 +229,7 @@ export default function App() {
     try {
       localStorage.setItem('iso_projects', JSON.stringify(projects));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
   }, [projects]);
 
@@ -230,7 +237,7 @@ export default function App() {
     try {
       localStorage.setItem('iso_registers', JSON.stringify(registers));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
   }, [registers]);
 
@@ -238,7 +245,7 @@ export default function App() {
     try {
       localStorage.setItem('iso_entries', JSON.stringify(entries));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
   }, [entries]);
 
@@ -246,12 +253,21 @@ export default function App() {
     try {
       localStorage.setItem('iso_hse_checklist', JSON.stringify(hseChecklist));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
   }, [hseChecklist]);
 
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
+
+  // Theme-safe reusable classes for high readability on hover
+  const subtleBtnClass = darkMode
+    ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-blue-400 hover:text-white'
+    : 'bg-white border-slate-300 text-slate-800 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-950';
+
+  const inputClass = darkMode
+    ? 'bg-slate-800 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-blue-400'
+    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-500';
 
   const handleOpenSocial = (platformKey) => {
     const profile = SOCIAL_PROFILES[platformKey];
@@ -315,9 +331,63 @@ export default function App() {
     }
   };
 
-  const handleAddEntry = (e) => {
+  const openCreateEntryModal = () => {
+    setEditingEntryId(null);
+    setEntryForm({
+      register: activeRegister === 'ALL' ? 'SUB' : activeRegister,
+      rev: 'Rev 0',
+      title: '',
+      dwgNo: '',
+      boqNo: '',
+      discipline: 'Civil / Structure',
+      status: 'Under Review',
+      link: ''
+    });
+    setShowNewEntryModal(true);
+  };
+
+  const openEditEntryModal = (item) => {
+    setEditingEntryId(item.id);
+    setEntryForm({
+      register: item.register,
+      rev: item.rev,
+      title: item.title,
+      dwgNo: item.dwgNo === 'N/A' ? '' : item.dwgNo,
+      boqNo: item.boqNo === 'N/A' ? '' : item.boqNo,
+      discipline: item.discipline,
+      status: item.status,
+      link: item.link || ''
+    });
+    setShowNewEntryModal(true);
+  };
+
+  const handleSaveEntry = (e) => {
     e.preventDefault();
     if (!entryForm.title.trim()) return;
+
+    if (editingEntryId) {
+      setEntries((prev) =>
+        prev.map((item) =>
+          item.id === editingEntryId
+            ? {
+                ...item,
+                register: entryForm.register,
+                rev: entryForm.rev.trim() || 'Rev 0',
+                title: entryForm.title.trim(),
+                dwgNo: entryForm.dwgNo.trim() || 'N/A',
+                boqNo: entryForm.boqNo.trim() || 'N/A',
+                discipline: entryForm.discipline,
+                status: entryForm.status,
+                link: entryForm.link.trim()
+              }
+            : item
+        )
+      );
+      setEditingEntryId(null);
+      setShowNewEntryModal(false);
+      return;
+    }
+
     const regCode = entryForm.register === 'ALL' ? 'SUB' : entryForm.register;
     const count =
       entries.filter((item) => item.projectId === selectedProjectId && item.register === regCode)
@@ -339,16 +409,6 @@ export default function App() {
     };
 
     setEntries((prev) => [newItem, ...prev]);
-    setEntryForm({
-      register: activeRegister === 'ALL' ? 'SUB' : activeRegister,
-      rev: 'Rev 0',
-      title: '',
-      dwgNo: '',
-      boqNo: '',
-      discipline: 'Civil / Structure',
-      status: 'Under Review',
-      link: ''
-    });
     setShowNewEntryModal(false);
   };
 
@@ -420,13 +480,13 @@ export default function App() {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm">mahmood815-webdev</span>
-                <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200 font-semibold text-xs">
+                <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100 font-semibold text-xs">
                   {selectedProjectId}
                 </span>
               </div>
               <p
                 className={`text-xs leading-none mt-0.5 ${
-                  darkMode ? 'text-slate-300' : 'text-slate-500'
+                  darkMode ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
                 ISO 19650 BIM & Construction Document Control System
@@ -434,12 +494,12 @@ export default function App() {
             </div>
           </div>
 
-          {/* Date & Editable Site Location */}
+          {/* Date & Editable Location */}
           <div
             className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs ${
               darkMode
-                ? 'bg-slate-800 border-slate-700 text-slate-100'
-                : 'bg-slate-50 border-slate-200'
+                ? 'bg-slate-800 border-slate-600 text-slate-100'
+                : 'bg-slate-50 border-slate-300 text-slate-800'
             }`}
           >
             <span className="flex items-center gap-1 font-medium">
@@ -451,7 +511,7 @@ export default function App() {
                 year: 'numeric'
               })}
             </span>
-            <span className="opacity-30">|</span>
+            <span className="opacity-40">|</span>
             {isEditingLocation ? (
               <div className="flex items-center gap-1">
                 <input
@@ -463,7 +523,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setIsEditingLocation(false)}
-                  className="px-2 py-0.5 bg-blue-600 text-white rounded cursor-pointer"
+                  className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded cursor-pointer"
                 >
                   Save
                 </button>
@@ -472,8 +532,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsEditingLocation(true)}
-                className="flex items-center gap-1 hover:text-blue-500 cursor-pointer"
-                title="Click to update site location"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-blue-100/70 dark:hover:bg-slate-700 hover:text-blue-600 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                title="Click to edit site location"
               >
                 <MapPin className="w-3.5 h-3.5 text-rose-500" />
                 <span>{location}</span>
@@ -481,19 +541,19 @@ export default function App() {
             )}
           </div>
 
-          {/* Right Utility Controls + Social Profile Buttons */}
+          {/* Right Utility Controls */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => handleOpenSocial('github')}
               title="Open GitHub Profile (https://github.com/mahmood815-webdev)"
-              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-200 cursor-pointer ${
+              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-150 cursor-pointer ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-100'
-                  : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
+                  ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-100 hover:text-slate-950 hover:border-slate-100'
+                  : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
               }`}
             >
-              <Code2 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Code2 className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
               <span>GitHub</span>
             </button>
 
@@ -501,23 +561,23 @@ export default function App() {
               type="button"
               onClick={() => handleOpenSocial('linkedin')}
               title="Open LinkedIn Profile (https://www.linkedin.com/in/mahmood815webdev/)"
-              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-200 cursor-pointer ${
+              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-150 cursor-pointer ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-                  : 'bg-white border-sky-200 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
+                  ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
+                  : 'bg-white border-sky-300 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
               }`}
             >
-              <Briefcase className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Briefcase className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
               <span>LinkedIn</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDarkMode(!darkMode)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-semibold transition-colors cursor-pointer ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-amber-300 hover:bg-slate-700'
-                  : 'bg-white border-slate-200 hover:bg-slate-50'
+                  ? 'bg-slate-800 border-slate-600 text-amber-300 hover:bg-amber-400/20 hover:border-amber-300 hover:text-amber-200'
+                  : 'bg-white border-slate-300 text-slate-800 hover:bg-amber-50 hover:border-amber-400 hover:text-amber-900'
               }`}
             >
               {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -527,7 +587,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowHseModal(true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700 hover:brightness-105 cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-700 dark:hover:bg-emerald-900 transition-colors cursor-pointer"
             >
               <ShieldCheck className="w-3.5 h-3.5" /> HSE {checkedHseCount}/{hseChecklist.length}
             </button>
@@ -537,8 +597,8 @@ export default function App() {
               onClick={() => alert('Session Saved & Logged Out')}
               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
                 darkMode
-                  ? 'border-slate-700 text-slate-200 hover:bg-rose-950/60 hover:text-rose-300'
-                  : 'border-slate-200 hover:bg-rose-50 hover:text-rose-600'
+                  ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-rose-950 hover:border-rose-500 hover:text-rose-200'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700'
               }`}
             >
               <LogOut className="w-3.5 h-3.5" /> Logout
@@ -549,7 +609,7 @@ export default function App() {
         {/* Project Action Sub-Bar */}
         <div
           className={`border-t px-3 py-1.5 ${
-            darkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-slate-50 border-slate-200'
+            darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'
           }`}
         >
           <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
@@ -557,11 +617,7 @@ export default function App() {
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className={`px-2.5 py-1.5 rounded-lg font-semibold border focus:outline-none ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100'
-                    : 'bg-white border-slate-300'
-                }`}
+                className={`px-2.5 py-1.5 rounded-lg font-semibold border focus:outline-none ${inputClass}`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -573,11 +629,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowNewProjectModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-blue-400'
-                    : 'bg-white border-slate-300 hover:border-blue-500'
-                }`}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
               >
                 <Plus className="w-3.5 h-3.5 text-blue-500" /> New Project
               </button>
@@ -585,11 +637,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowProjectInfoModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-blue-400'
-                    : 'bg-white border-slate-300 hover:border-blue-500'
-                }`}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
               >
                 <Info className="w-3.5 h-3.5 text-sky-500" /> Info
               </button>
@@ -597,10 +645,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleDeleteProject}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium text-rose-500 dark:text-rose-400 cursor-pointer ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
                   darkMode
-                    ? 'bg-slate-800 border-slate-700 hover:bg-rose-950/50'
-                    : 'bg-white border-slate-300 hover:bg-rose-50'
+                    ? 'bg-slate-800 border-slate-600 text-rose-300 hover:bg-rose-950 hover:border-rose-500 hover:text-rose-200'
+                    : 'bg-white border-slate-300 text-rose-600 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700'
                 }`}
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete
@@ -611,25 +659,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowManageRegistersModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 hover:border-blue-400'
-                    : 'bg-white border-slate-300 hover:border-blue-500'
-                }`}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
               >
                 <Layers className="w-3.5 h-3.5 text-indigo-500" /> Manage Registers (+/-)
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setEntryForm({
-                    ...entryForm,
-                    register: activeRegister === 'ALL' ? 'SUB' : activeRegister
-                  });
-                  setShowNewEntryModal(true);
-                }}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer"
+                onClick={openCreateEntryModal}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> New{' '}
                 {activeRegister === 'ALL' ? 'SUB' : activeRegister} Entry
@@ -644,13 +682,13 @@ export default function App() {
         {/* Left Sidebar: ISO Registers */}
         <aside
           className={`lg:col-span-3 rounded-xl border p-3 h-fit ${
-            darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+            darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-200 dark:border-slate-700">
             <span
               className={`font-bold uppercase tracking-wider text-xs ${
-                darkMode ? 'text-slate-300' : 'text-slate-500'
+                darkMode ? 'text-slate-300' : 'text-slate-600'
               }`}
             >
               ISO Registers ({registers.length - 1})
@@ -659,7 +697,7 @@ export default function App() {
               type="button"
               onClick={() => setShowManageRegistersModal(true)}
               title="Add or remove custom ISO registers"
-              className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs cursor-pointer"
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3" /> Add / Edit
             </button>
@@ -669,11 +707,7 @@ export default function App() {
             <select
               value={activeRegister}
               onChange={(e) => setActiveRegister(e.target.value)}
-              className={`w-full px-2.5 py-1.5 rounded-lg border font-semibold focus:outline-none focus:border-blue-500 ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100'
-                  : 'bg-slate-50 border-slate-300'
-              }`}
+              className={`w-full px-2.5 py-1.5 rounded-lg border font-semibold focus:outline-none ${inputClass}`}
             >
               {registers.map((reg) => {
                 const count =
@@ -705,8 +739,8 @@ export default function App() {
                       isActive
                         ? 'bg-blue-600 text-white'
                         : darkMode
-                        ? 'text-slate-200 hover:bg-slate-800'
-                        : 'hover:bg-slate-100'
+                        ? 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                        : 'text-slate-700 hover:bg-blue-50 hover:text-blue-950'
                     }`}
                   >
                     <span className="truncate">{reg.name}</span>
@@ -728,23 +762,28 @@ export default function App() {
 
         {/* Right Content Area */}
         <section className="lg:col-span-9 space-y-3">
+          {/* KPI Summary Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              className={`p-3 rounded-xl border transition-colors ${
+                darkMode
+                  ? 'bg-slate-900 border-slate-700 hover:border-slate-500'
+                  : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
               }`}
             >
-              <p className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>
+              <p className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                 Total Records
               </p>
               <p className="text-xl font-bold mt-0.5">{projectEntries.length}</p>
             </div>
             <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              className={`p-3 rounded-xl border transition-colors ${
+                darkMode
+                  ? 'bg-slate-900 border-slate-700 hover:border-emerald-600'
+                  : 'bg-white border-slate-200 hover:border-emerald-300 shadow-sm'
               }`}
             >
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+              <p className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
                 Approved (Code A / B)
               </p>
               <p className="text-xl font-bold mt-0.5">
@@ -752,11 +791,13 @@ export default function App() {
               </p>
             </div>
             <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              className={`p-3 rounded-xl border transition-colors ${
+                darkMode
+                  ? 'bg-slate-900 border-slate-700 hover:border-amber-500'
+                  : 'bg-white border-slate-200 hover:border-amber-300 shadow-sm'
               }`}
             >
-              <p className="text-xs text-amber-600 dark:text-amber-300 font-semibold">
+              <p className="text-xs text-amber-700 dark:text-amber-300 font-semibold">
                 Under Review
               </p>
               <p className="text-xl font-bold mt-0.5">
@@ -764,11 +805,13 @@ export default function App() {
               </p>
             </div>
             <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              className={`p-3 rounded-xl border transition-colors ${
+                darkMode
+                  ? 'bg-slate-900 border-slate-700 hover:border-rose-500'
+                  : 'bg-white border-slate-200 hover:border-rose-300 shadow-sm'
               }`}
             >
-              <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
+              <p className="text-xs text-rose-700 dark:text-rose-300 font-semibold">
                 Action Required (C / D)
               </p>
               <p className="text-xl font-bold mt-0.5">
@@ -777,9 +820,10 @@ export default function App() {
             </div>
           </div>
 
+          {/* Search & Filter Bar */}
           <div
             className={`p-2.5 rounded-xl border flex flex-wrap items-center gap-2 ${
-              darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
             }`}
           >
             <div className="relative flex-1 min-w-[240px]">
@@ -789,11 +833,7 @@ export default function App() {
                 placeholder="Search Document ID, Title, Drawing No (e.g. ST-104), BOQ No (e.g. 03.2.1)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`w-full pl-8 pr-7 py-1.5 rounded-lg border focus:outline-none focus:border-blue-500 ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder-slate-400'
-                    : 'bg-slate-50 border-slate-200'
-                }`}
+                className={`w-full pl-8 pr-7 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
               />
               {searchQuery && (
                 <button
@@ -809,11 +849,7 @@ export default function App() {
             <select
               value={disciplineFilter}
               onChange={(e) => setDisciplineFilter(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100'
-                  : 'bg-slate-50 border-slate-200'
-              }`}
+              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
             >
               <option value="All">All Disciplines</option>
               <option value="Civil / Structure">Civil / Structure</option>
@@ -827,11 +863,7 @@ export default function App() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100'
-                  : 'bg-slate-50 border-slate-200'
-              }`}
+              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
             >
               <option value="All">All Statuses</option>
               <option value="Approved (Code A)">Approved (Code A)</option>
@@ -841,17 +873,18 @@ export default function App() {
             </select>
           </div>
 
+          {/* Register Data Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
-              darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
             }`}
           >
-            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
               <h2 className="font-bold text-sm">
                 {registers.find((r) => r.code === activeRegister)?.name}
               </h2>
-              <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>
-                Showing {filteredEntries.length} entries
+              <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                Showing {filteredEntries.length} entries • Click View or Edit to read/update
               </span>
             </div>
 
@@ -861,8 +894,8 @@ export default function App() {
                   <tr
                     className={`text-xs uppercase border-b ${
                       darkMode
-                        ? 'bg-slate-800/80 border-slate-700 text-slate-200'
-                        : 'bg-slate-50 border-slate-200 text-slate-500'
+                        ? 'bg-slate-800 border-slate-700 text-slate-200'
+                        : 'bg-slate-100 border-slate-200 text-slate-700'
                     }`}
                   >
                     <th className="py-2 px-3">Document ID</th>
@@ -871,7 +904,7 @@ export default function App() {
                     <th className="py-2 px-3">Discipline</th>
                     <th className="py-2 px-3">Date</th>
                     <th className="py-2 px-3">Status</th>
-                    <th className="py-2 px-3 text-right">Link / Action</th>
+                    <th className="py-2 px-3 text-right">Read / Edit / Link</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -880,7 +913,7 @@ export default function App() {
                       <td
                         colSpan="7"
                         className={`py-6 text-center ${
-                          darkMode ? 'text-slate-300' : 'text-slate-500'
+                          darkMode ? 'text-slate-300' : 'text-slate-600'
                         }`}
                       >
                         No matching records found. Clear filters or click &ldquo;+ New Entry&rdquo; to
@@ -891,64 +924,91 @@ export default function App() {
                     filteredEntries.map((item) => (
                       <tr
                         key={item.id}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                        className={`transition-colors ${
+                          darkMode
+                            ? 'text-slate-100 hover:bg-slate-800/90'
+                            : 'text-slate-800 hover:bg-blue-50/80'
+                        }`}
                       >
-                        <td className="py-2 px-3 font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-semibold text-blue-700 dark:text-blue-300 whitespace-nowrap">
                           {item.id}
                         </td>
-                        <td className="py-2 px-2 whitespace-nowrap">{item.rev}</td>
-                        <td className="py-2 px-3">
+                        <td className="py-2.5 px-2 whitespace-nowrap font-medium">{item.rev}</td>
+                        <td className="py-2.5 px-3">
                           <p className="font-semibold leading-snug">{item.title}</p>
                           <p
                             className={`text-xs mt-0.5 ${
-                              darkMode ? 'text-slate-300' : 'text-slate-500'
+                              darkMode ? 'text-slate-300' : 'text-slate-600'
                             }`}
                           >
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              Dwg:
-                            </span>{' '}
-                            {item.dwgNo} &nbsp;•&nbsp;
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              BOQ:
-                            </span>{' '}
-                            {item.boqNo}
+                            <span className="font-semibold">Dwg:</span> {item.dwgNo} &nbsp;•&nbsp;
+                            <span className="font-semibold">BOQ:</span> {item.boqNo}
                           </p>
                         </td>
-                        <td className="py-2 px-3 whitespace-nowrap">{item.discipline}</td>
-                        <td className="py-2 px-3 whitespace-nowrap">{item.date}</td>
-                        <td className="py-2 px-3 whitespace-nowrap">
+                        <td className="py-2.5 px-3 whitespace-nowrap">{item.discipline}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{item.date}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                               item.status.includes('Approved')
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-300/60 dark:border-emerald-700'
                                 : item.status === 'Under Review'
-                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                                : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 border border-amber-300/60 dark:border-amber-700'
+                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200 border border-rose-300/60 dark:border-rose-700'
                             }`}
                           >
                             {item.status}
                           </span>
                         </td>
-                        <td className="py-2 px-3 whitespace-nowrap text-right space-x-2">
-                          {item.link && (
-                            <a
-                              href={item.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Open attached document link"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300 hover:underline"
+                        <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewEntry(item)}
+                              title="Read full details"
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
                             >
-                              <ExternalLink className="w-3 h-3" /> Open
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteEntry(item.id)}
-                            title="Delete record"
-                            className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 inline" />
-                          </button>
+                              <Eye className="w-3 h-3" /> Read
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openEditEntryModal(item)}
+                              title="Edit record"
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors cursor-pointer ${
+                                darkMode
+                                  ? 'bg-slate-800 border-sky-700 text-sky-200 hover:bg-sky-900 hover:text-white'
+                                  : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-600 hover:text-white'
+                              }`}
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+
+                            {item.link && (
+                              <a
+                                href={item.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Open attached document link"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Open
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEntry(item.id)}
+                              title="Delete record"
+                              className={`p-1 rounded border transition-colors cursor-pointer ${
+                                darkMode
+                                  ? 'bg-slate-800 border-slate-700 text-rose-300 hover:bg-rose-950 hover:border-rose-500'
+                                  : 'bg-white border-slate-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300'
+                              }`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -964,8 +1024,8 @@ export default function App() {
       <footer
         className={`mt-auto border-t py-2.5 px-3 text-xs ${
           darkMode
-            ? 'bg-slate-900 border-slate-800 text-slate-200'
-            : 'bg-white border-slate-200 text-slate-600'
+            ? 'bg-slate-900 border-slate-700 text-slate-200'
+            : 'bg-white border-slate-200 text-slate-700'
         }`}
       >
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -987,29 +1047,29 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleOpenSocial('github')}
-              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-200 cursor-pointer ${
+              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-150 cursor-pointer ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-100'
+                  ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-100 hover:text-slate-950 hover:border-slate-100'
                   : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
               }`}
             >
-              <Code2 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Code2 className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
               <span>GitHub</span>
-              <ExternalLink className="w-3 h-3 opacity-70" />
+              <ExternalLink className="w-3 h-3 opacity-80" />
             </button>
 
             <button
               type="button"
               onClick={() => handleOpenSocial('linkedin')}
-              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-200 cursor-pointer ${
+              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-150 cursor-pointer ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-                  : 'bg-sky-50/70 border-sky-200 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
+                  ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
+                  : 'bg-sky-50 border-sky-300 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
               }`}
             >
-              <Briefcase className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              <Briefcase className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
               <span>LinkedIn</span>
-              <ExternalLink className="w-3 h-3 opacity-70" />
+              <ExternalLink className="w-3 h-3 opacity-80" />
             </button>
 
             <span
@@ -1018,11 +1078,11 @@ export default function App() {
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${
                 socialStatus.type === 'blocked'
                   ? darkMode
-                    ? 'bg-amber-950/60 border-amber-800 text-amber-300'
-                    : 'bg-amber-50 border-amber-200 text-amber-700'
+                    ? 'bg-amber-950/80 border-amber-700 text-amber-200'
+                    : 'bg-amber-50 border-amber-300 text-amber-800'
                   : darkMode
-                  ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
               }`}
             >
               <span
@@ -1038,6 +1098,100 @@ export default function App() {
 
       {/* ================= MODALS ================= */}
 
+      {/* Read Full Record Details Modal */}
+      {viewEntry && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-lg rounded-xl p-5 shadow-2xl border ${
+              darkMode
+                ? 'bg-slate-900 text-slate-100 border-slate-700'
+                : 'bg-white text-slate-800 border-slate-200'
+            }`}
+          >
+            <div className="flex justify-between items-center border-b pb-2.5 mb-3 dark:border-slate-700">
+              <h3 className="text-base font-bold">Document Record Details</h3>
+              <button
+                type="button"
+                onClick={() => setViewEntry(null)}
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Document ID:</span>
+                <span className="col-span-2 font-bold text-blue-600 dark:text-blue-300">
+                  {viewEntry.id}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Revision:</span>
+                <span className="col-span-2 font-semibold">{viewEntry.rev}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Title:</span>
+                <span className="col-span-2 font-semibold">{viewEntry.title}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Drawing No.:</span>
+                <span className="col-span-2">{viewEntry.dwgNo}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">BOQ Reference:</span>
+                <span className="col-span-2">{viewEntry.boqNo}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Discipline:</span>
+                <span className="col-span-2">{viewEntry.discipline}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">Status:</span>
+                <span className="col-span-2 font-semibold">{viewEntry.status}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 py-1">
+                <span className="text-slate-500 dark:text-slate-400">Attached Link:</span>
+                <span className="col-span-2 truncate">
+                  {viewEntry.link ? (
+                    <a
+                      href={viewEntry.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-600 dark:text-blue-400 underline"
+                    >
+                      {viewEntry.link}
+                    </a>
+                  ) : (
+                    'No link attached'
+                  )}
+                </span>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewEntry;
+                  setViewEntry(null);
+                  openEditEntryModal(target);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
+              >
+                Edit Record
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewEntry(null)}
+                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* HSE & ISO Construction Management Checklist Modal */}
       {showHseModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div
@@ -1055,7 +1209,7 @@ export default function App() {
                 </h3>
                 <p
                   className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-300' : 'text-slate-500'
+                    darkMode ? 'text-slate-300' : 'text-slate-600'
                   }`}
                 >
                   ISO 45001 & ISO 19650 Project Management Controls • Verified: {checkedHseCount} of{' '}
@@ -1065,7 +1219,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowHseModal(false)}
-                className="cursor-pointer"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1079,11 +1233,11 @@ export default function App() {
                   className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
                     item.checked
                       ? darkMode
-                        ? 'bg-emerald-950/30 border-emerald-800/70'
-                        : 'bg-emerald-50/70 border-emerald-200'
+                        ? 'bg-emerald-950/40 border-emerald-700 hover:bg-emerald-950/60'
+                        : 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100/70'
                       : darkMode
-                      ? 'bg-slate-800/70 border-slate-700 hover:border-slate-600'
-                      : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                      ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-800 hover:border-slate-500'
+                      : 'bg-slate-50 border-slate-200 hover:bg-blue-50/60 hover:border-blue-300'
                   }`}
                 >
                   <div className="mt-0.5 text-emerald-500 shrink-0">
@@ -1099,8 +1253,8 @@ export default function App() {
                       <span
                         className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
                           darkMode
-                            ? 'bg-slate-800 text-sky-300 border border-slate-700'
-                            : 'bg-white text-blue-700 border border-blue-100'
+                            ? 'bg-slate-900 text-sky-300 border border-slate-700'
+                            : 'bg-white text-blue-800 border border-blue-200'
                         }`}
                       >
                         {item.isoRef}
@@ -1119,13 +1273,13 @@ export default function App() {
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t pt-3 dark:border-slate-800">
-              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                 Compliance Rate: {Math.round((checkedHseCount / hseChecklist.length) * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => setShowHseModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs cursor-pointer"
               >
                 Save & Close
               </button>
@@ -1134,6 +1288,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Project Information Modal */}
       {showProjectInfoModal && currentProject && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1150,51 +1305,41 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowProjectInfoModal(false)}
-                className="cursor-pointer"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-2.5 text-xs">
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>Project Code:</span>
+                <span className="text-slate-500 dark:text-slate-400">Project Code:</span>
                 <span className="col-span-2 font-bold text-blue-600 dark:text-blue-400">
                   {currentProject.id}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
-                  Project Title:
-                </span>
+                <span className="text-slate-500 dark:text-slate-400">Project Title:</span>
                 <span className="col-span-2 font-semibold">{currentProject.name}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
-                  Client / Employer:
-                </span>
+                <span className="text-slate-500 dark:text-slate-400">Client / Employer:</span>
                 <span className="col-span-2">{currentProject.client || 'N/A'}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
-                  Lead Consultant:
-                </span>
+                <span className="text-slate-500 dark:text-slate-400">Lead Consultant:</span>
                 <span className="col-span-2">{currentProject.consultant || 'N/A'}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
-                  Main Contractor:
-                </span>
+                <span className="text-slate-500 dark:text-slate-400">Main Contractor:</span>
                 <span className="col-span-2">{currentProject.contractor || 'N/A'}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
-                  Site Location:
-                </span>
+                <span className="text-slate-500 dark:text-slate-400">Site Location:</span>
                 <span className="col-span-2">{currentProject.location || 'N/A'}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1">
-                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>BIM Standard:</span>
-                <span className="col-span-2 font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="text-slate-500 dark:text-slate-400">BIM Standard:</span>
+                <span className="col-span-2 font-medium text-emerald-700 dark:text-emerald-300">
                   ISO 19650-1 & 19650-2 Compliant
                 </span>
               </div>
@@ -1203,7 +1348,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowProjectInfoModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
               >
                 Close
               </button>
@@ -1212,6 +1357,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Create New Project Modal */}
       {showNewProjectModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1232,7 +1378,7 @@ export default function App() {
                     placeholder="PRJ-2027"
                     value={newProj.id}
                     onChange={(e) => setNewProj({ ...newProj, id: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
                 <div>
@@ -1242,7 +1388,7 @@ export default function App() {
                     placeholder="Multan / Lahore"
                     value={newProj.location}
                     onChange={(e) => setNewProj({ ...newProj, location: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
               </div>
@@ -1254,7 +1400,7 @@ export default function App() {
                   placeholder="4-Marla Commercial Plaza"
                   value={newProj.name}
                   onChange={(e) => setNewProj({ ...newProj, name: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                 />
               </div>
               <div>
@@ -1263,7 +1409,7 @@ export default function App() {
                   type="text"
                   value={newProj.client}
                   onChange={(e) => setNewProj({ ...newProj, client: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1273,7 +1419,7 @@ export default function App() {
                     type="text"
                     value={newProj.consultant}
                     onChange={(e) => setNewProj({ ...newProj, consultant: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
                 <div>
@@ -1282,7 +1428,7 @@ export default function App() {
                     type="text"
                     value={newProj.contractor}
                     onChange={(e) => setNewProj({ ...newProj, contractor: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
               </div>
@@ -1290,13 +1436,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowNewProjectModal(false)}
-                  className="px-3 py-1.5 rounded border dark:border-slate-700 cursor-pointer"
+                  className={`px-3 py-1.5 rounded border cursor-pointer ${subtleBtnClass}`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold cursor-pointer"
+                  className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
                 >
                   Save Project
                 </button>
@@ -1306,6 +1452,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Write / Edit Record Entry Modal */}
       {showNewEntryModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1316,23 +1463,28 @@ export default function App() {
             }`}
           >
             <div className="flex justify-between items-center border-b pb-2 mb-3 dark:border-slate-700">
-              <h3 className="text-base font-bold">Add New Record / Submittal</h3>
+              <h3 className="text-base font-bold">
+                {editingEntryId ? 'Edit Record / Submittal' : 'Add New Record / Submittal'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowNewEntryModal(false)}
-                className="cursor-pointer"
+                onClick={() => {
+                  setEditingEntryId(null);
+                  setShowNewEntryModal(false);
+                }}
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleAddEntry} className="space-y-3">
+            <form onSubmit={handleSaveEntry} className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
                   <label className="block mb-1 font-medium">Register Type</label>
                   <select
                     value={entryForm.register}
                     onChange={(e) => setEntryForm({ ...entryForm, register: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   >
                     {registers
                       .filter((r) => r.code !== 'ALL')
@@ -1349,7 +1501,7 @@ export default function App() {
                     type="text"
                     value={entryForm.rev}
                     onChange={(e) => setEntryForm({ ...entryForm, rev: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
               </div>
@@ -1362,7 +1514,7 @@ export default function App() {
                   placeholder="e.g., Foundation Reinforcement Shop Drawing"
                   value={entryForm.title}
                   onChange={(e) => setEntryForm({ ...entryForm, title: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                 />
               </div>
 
@@ -1374,7 +1526,7 @@ export default function App() {
                     placeholder="e.g., DWG-ST-104"
                     value={entryForm.dwgNo}
                     onChange={(e) => setEntryForm({ ...entryForm, dwgNo: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
                 <div>
@@ -1384,7 +1536,7 @@ export default function App() {
                     placeholder="e.g., BOQ-03.2.1"
                     value={entryForm.boqNo}
                     onChange={(e) => setEntryForm({ ...entryForm, boqNo: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   />
                 </div>
               </div>
@@ -1395,7 +1547,7 @@ export default function App() {
                   <select
                     value={entryForm.discipline}
                     onChange={(e) => setEntryForm({ ...entryForm, discipline: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   >
                     <option>Civil / Structure</option>
                     <option>Architecture</option>
@@ -1410,7 +1562,7 @@ export default function App() {
                   <select
                     value={entryForm.status}
                     onChange={(e) => setEntryForm({ ...entryForm, status: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   >
                     <option>Under Review</option>
                     <option>Approved (Code A)</option>
@@ -1429,23 +1581,26 @@ export default function App() {
                   placeholder="https://drive.google.com/..."
                   value={entryForm.link}
                   onChange={(e) => setEntryForm({ ...entryForm, link: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                 />
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowNewEntryModal(false)}
-                  className="px-3 py-1.5 rounded border dark:border-slate-700 cursor-pointer"
+                  onClick={() => {
+                    setEditingEntryId(null);
+                    setShowNewEntryModal(false);
+                  }}
+                  className={`px-3 py-1.5 rounded border cursor-pointer ${subtleBtnClass}`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded bg-blue-600 text-white font-semibold cursor-pointer"
+                  className="px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer"
                 >
-                  Save Record
+                  {editingEntryId ? 'Update Record' : 'Save Record'}
                 </button>
               </div>
             </form>
@@ -1453,6 +1608,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Manage Registers Modal (+/-) */}
       {showManageRegistersModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div
@@ -1467,7 +1623,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowManageRegistersModal(false)}
-                className="cursor-pointer"
+                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1481,7 +1637,7 @@ export default function App() {
                 maxLength={6}
                 value={newRegCode}
                 onChange={(e) => setNewRegCode(e.target.value)}
-                className="w-24 px-2.5 py-1.5 rounded border uppercase dark:bg-slate-800 dark:border-slate-700"
+                className={`w-24 px-2.5 py-1.5 rounded border uppercase ${inputClass}`}
               />
               <input
                 type="text"
@@ -1489,21 +1645,26 @@ export default function App() {
                 placeholder="Register Name (e.g. Design Drawings)"
                 value={newRegName}
                 onChange={(e) => setNewRegName(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded border dark:bg-slate-800 dark:border-slate-700"
+                className={`flex-1 px-2.5 py-1.5 rounded border ${inputClass}`}
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded bg-blue-600 text-white font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
             </form>
 
-            <div className="max-h-64 overflow-y-auto divide-y dark:divide-slate-800 border rounded-lg dark:border-slate-800">
+            <div className="max-h-64 overflow-y-auto divide-y dark:divide-slate-800 border rounded-lg dark:border-slate-700">
               {registers
                 .filter((r) => r.code !== 'ALL')
                 .map((reg) => (
-                  <div key={reg.code} className="flex items-center justify-between px-3 py-2">
+                  <div
+                    key={reg.code}
+                    className={`flex items-center justify-between px-3 py-2 transition-colors ${
+                      darkMode ? 'hover:bg-slate-800' : 'hover:bg-blue-50/70'
+                    }`}
+                  >
                     <span>
                       <strong>{reg.code}</strong> — {reg.name}
                     </span>
@@ -1511,7 +1672,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleRemoveRegister(reg.code)}
-                        className="text-rose-500 hover:underline text-xs flex items-center gap-1 cursor-pointer"
+                        className="text-rose-500 hover:text-rose-400 hover:underline text-xs flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" /> Remove
                       </button>
@@ -1524,7 +1685,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowManageRegistersModal(false)}
-                className="px-4 py-1.5 rounded bg-slate-200 dark:bg-slate-800 font-semibold cursor-pointer"
+                className={`px-4 py-1.5 rounded border font-semibold cursor-pointer ${subtleBtnClass}`}
               >
                 Done
               </button>
