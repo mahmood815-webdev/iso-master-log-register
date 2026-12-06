@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import  AuthBox  from "./AuthBox";
-import NewDashboard from "./components/NewDashboard";
+import NewDashboard from "./NewDashboard";
 import {
   FileText,
   Plus,
@@ -213,7 +213,8 @@ export default function App() {
       setUser(session?.user ?? null);
     });
 
-    return () => listener.subscription.unsubscribe();
+    return <NewDashboard />;
+    () => listener.subscription.unsubscribe();
   }, []);
 
   const handleLogout = async () => {
