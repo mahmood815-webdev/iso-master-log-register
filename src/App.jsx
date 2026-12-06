@@ -45,6 +45,14 @@ const DEFAULT_REGISTERS = [
   { code: 'SNAG', name: 'Snag & Handover List (SNAG)' }
 ];
 
+const STATUS_OPTIONS = [
+  'Approved (Code A)',
+  'Approved (Code B)',
+  'Under Review',
+  'Action Required (Code C)',
+  'Rejected (Code D)'
+];
+
 // ISO 45001 & ISO 19650 Construction Management Checklist
 const DEFAULT_HSE_CHECKLIST = [
   {
@@ -167,6 +175,22 @@ function readStorage(key, fallback) {
   }
 }
 
+function getStatusBadgeClass(status) {
+  if (status === 'Approved (Code A)') {
+    return 'bg-emerald-900 text-emerald-100 border border-emerald-500/60';
+  }
+  if (status === 'Approved (Code B)') {
+    return 'bg-teal-900 text-teal-100 border border-teal-500/60';
+  }
+  if (status === 'Under Review') {
+    return 'bg-amber-900 text-amber-100 border border-amber-500/60';
+  }
+  if (status === 'Rejected (Code D)') {
+    return 'bg-red-950 text-red-100 border border-red-500';
+  }
+  return 'bg-orange-900 text-orange-100 border border-orange-500/60';
+}
+
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [location, setLocation] = useState('Alipur, Pakistan • 23°C Clear');
@@ -262,6 +286,10 @@ export default function App() {
   const subtleBtnClass = darkMode
     ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-blue-400 hover:text-white'
     : 'bg-white border-slate-300 text-slate-800 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-950';
+
+  const editBtnClass = darkMode
+    ? 'bg-sky-950 border-sky-500 text-sky-100 hover:bg-sky-700 hover:text-white'
+    : 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-600 hover:text-white';
 
   const inputClass = darkMode
     ? 'bg-slate-800 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-blue-400'
@@ -454,6 +482,12 @@ export default function App() {
     const matchesDisc = disciplineFilter === 'All' || item.discipline === disciplineFilter;
     return matchesReg && matchesSearch && matchesStatus && matchesDisc;
   });
+
+  const codeACount = projectEntries.filter((e) => e.status === 'Approved (Code A)').length;
+  const codeBCount = projectEntries.filter((e) => e.status === 'Approved (Code B)').length;
+  const reviewCount = projectEntries.filter((e) => e.status === 'Under Review').length;
+  const codeCCount = projectEntries.filter((e) => e.status === 'Action Required (Code C)').length;
+  const codeDCount = projectEntries.filter((e) => e.status === 'Rejected (Code D)').length;
 
   return (
     <div
@@ -672,7 +706,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Workspace with Wider Table Area on Desktop */}
+      {/* Main Workspace */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Left Sidebar */}
         <aside
@@ -757,62 +791,111 @@ export default function App() {
 
         {/* Right Content Area */}
         <section className="lg:col-span-9 xl:col-span-10 space-y-3 min-w-0">
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div
-              className={`p-3 rounded-xl border transition-colors ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-700 hover:border-slate-500'
-                  : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-              }`}
+          {/* Separate Status KPI Strip (Includes Code D Rejected separately) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('All')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'All'
+                  ? 'ring-2 ring-blue-500 border-blue-500'
+                  : darkMode
+                  ? 'border-slate-700 hover:border-slate-500'
+                  : 'border-slate-200 hover:border-slate-300'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              <p className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                 Total Records
               </p>
-              <p className="text-xl font-bold mt-0.5">{projectEntries.length}</p>
-            </div>
-            <div
-              className={`p-3 rounded-xl border transition-colors ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-700 hover:border-emerald-600'
-                  : 'bg-white border-slate-200 hover:border-emerald-300 shadow-sm'
-              }`}
+              <p className="text-lg font-bold mt-0.5">{projectEntries.length}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Approved (Code A)')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'Approved (Code A)'
+                  ? 'ring-2 ring-emerald-500 border-emerald-500'
+                  : darkMode
+                  ? 'border-slate-700 hover:border-emerald-500'
+                  : 'border-slate-200 hover:border-emerald-300'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
-                Approved (Code A / B)
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                Approved (Code A)
               </p>
-              <p className="text-xl font-bold mt-0.5">
-                {projectEntries.filter((e) => e.status.includes('Approved')).length}
-              </p>
-            </div>
-            <div
-              className={`p-3 rounded-xl border transition-colors ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-700 hover:border-amber-500'
-                  : 'bg-white border-slate-200 hover:border-amber-300 shadow-sm'
-              }`}
+              <p className="text-lg font-bold mt-0.5">{codeACount}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Approved (Code B)')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'Approved (Code B)'
+                  ? 'ring-2 ring-teal-500 border-teal-500'
+                  : darkMode
+                  ? 'border-slate-700 hover:border-teal-500'
+                  : 'border-slate-200 hover:border-teal-300'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className="text-xs text-amber-700 dark:text-amber-300 font-semibold">
+              <p className="text-[11px] text-teal-700 dark:text-teal-300 font-semibold">
+                Approved (Code B)
+              </p>
+              <p className="text-lg font-bold mt-0.5">{codeBCount}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Under Review')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'Under Review'
+                  ? 'ring-2 ring-amber-500 border-amber-500'
+                  : darkMode
+                  ? 'border-slate-700 hover:border-amber-500'
+                  : 'border-slate-200 hover:border-amber-300'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
+            >
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
                 Under Review
               </p>
-              <p className="text-xl font-bold mt-0.5">
-                {projectEntries.filter((e) => e.status === 'Under Review').length}
-              </p>
-            </div>
-            <div
-              className={`p-3 rounded-xl border transition-colors ${
-                darkMode
-                  ? 'bg-slate-900 border-slate-700 hover:border-rose-500'
-                  : 'bg-white border-slate-200 hover:border-rose-300 shadow-sm'
-              }`}
+              <p className="text-lg font-bold mt-0.5">{reviewCount}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Action Required (Code C)')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'Action Required (Code C)'
+                  ? 'ring-2 ring-orange-500 border-orange-500'
+                  : darkMode
+                  ? 'border-slate-700 hover:border-orange-500'
+                  : 'border-slate-200 hover:border-orange-300'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
             >
-              <p className="text-xs text-rose-700 dark:text-rose-300 font-semibold">
-                Action Required (C / D)
+              <p className="text-[11px] text-orange-700 dark:text-orange-300 font-semibold">
+                Action Req. (Code C)
               </p>
-              <p className="text-xl font-bold mt-0.5">
-                {projectEntries.filter((e) => e.status.includes('Action')).length}
+              <p className="text-lg font-bold mt-0.5">{codeCCount}</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusFilter('Rejected (Code D)')}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                statusFilter === 'Rejected (Code D)'
+                  ? 'ring-2 ring-red-500 border-red-500'
+                  : darkMode
+                  ? 'border-red-900/80 hover:border-red-500'
+                  : 'border-red-200 hover:border-red-400'
+              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
+            >
+              <p className="text-[11px] text-red-700 dark:text-red-300 font-semibold">
+                Rejected (Code D)
               </p>
-            </div>
+              <p className="text-lg font-bold mt-0.5 text-red-700 dark:text-red-300">
+                {codeDCount}
+              </p>
+            </button>
           </div>
 
           {/* Search & Filter Bar */}
@@ -860,15 +943,16 @@ export default function App() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
             >
-              <option value="All">All Statuses</option>
-              <option value="Approved (Code A)">Approved (Code A)</option>
-              <option value="Approved (Code B)">Approved (Code B)</option>
-              <option value="Under Review">Under Review</option>
-              <option value="Action Required (Code C)">Action Required (Code C)</option>
+              <option value="All">All Statuses (A / B / C / D)</option>
+              {STATUS_OPTIONS.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
             </select>
           </div>
 
-          {/* Adjusted Full-View Table */}
+          {/* Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
               darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
@@ -879,7 +963,7 @@ export default function App() {
                 {registers.find((r) => r.code === activeRegister)?.name}
               </h2>
               <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Showing {filteredEntries.length} entries • Read, Edit & Open visible cleanly
+                Showing {filteredEntries.length} entries • Codes A, B, C & D shown separately
               </span>
             </div>
 
@@ -961,13 +1045,9 @@ export default function App() {
                           <td className="py-2 px-2 whitespace-nowrap text-xs">{item.date}</td>
                           <td className="py-2 px-2 whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                item.status.includes('Approved')
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-300/60 dark:border-emerald-700'
-                                  : item.status === 'Under Review'
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 border border-amber-300/60 dark:border-amber-700'
-                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200 border border-rose-300/60 dark:border-rose-700'
-                              }`}
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(
+                                item.status
+                              )}`}
                             >
                               {item.status}
                             </span>
@@ -989,11 +1069,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => openEditEntryModal(item)}
                                 title="Edit record"
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors cursor-pointer ${
-                                  darkMode
-                                    ? 'bg-slate-800 border-sky-700 text-sky-200 hover:bg-sky-900 hover:text-white'
-                                    : 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-600 hover:text-white'
-                                }`}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-colors cursor-pointer ${editBtnClass}`}
                               >
                                 <Pencil className="w-3 h-3" /> Edit
                               </button>
@@ -1035,7 +1111,7 @@ export default function App() {
         </section>
       </main>
 
-      {/* Footer with GitHub, LinkedIn & Live Status Badge */}
+      {/* Footer */}
       <footer
         className={`mt-auto border-t py-2.5 px-3 text-xs ${
           darkMode
@@ -1161,7 +1237,15 @@ export default function App() {
               </div>
               <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Status:</span>
-                <span className="col-span-2 font-semibold">{viewEntry.status}</span>
+                <span className="col-span-2">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(
+                      viewEntry.status
+                    )}`}
+                  >
+                    {viewEntry.status}
+                  </span>
+                </span>
               </div>
               <div className="grid grid-cols-3 gap-2 py-1">
                 <span className="text-slate-500 dark:text-slate-400">Attached Link:</span>
@@ -1574,10 +1658,11 @@ export default function App() {
                     onChange={(e) => setEntryForm({ ...entryForm, status: e.target.value })}
                     className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
                   >
-                    <option>Under Review</option>
-                    <option>Approved (Code A)</option>
-                    <option>Approved (Code B)</option>
-                    <option>Action Required (Code C)</option>
+                    {STATUS_OPTIONS.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
