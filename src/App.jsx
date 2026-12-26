@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Sun,
   Moon,
@@ -20,11 +20,12 @@ import {
   Download,
   Paperclip,
   GitBranch,
-  Clock
+  Clock,
+  Upload
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
-import { getTurnaroundInfo, openSubmittalFile } from './submittalTracker';
-import SubmittalModal from './SubmittalModal';
+import { getTurnaroundInfo, openSubmittalFile } from './utils/submittalTracker';
+import SubmittalModal from './components/SubmittalModal';
 
 const DEFAULT_REGISTERS = [
   { code: 'ALL', name: 'All Registers (Master Log)' },
@@ -60,6 +61,7 @@ const STATUS_OPTIONS = [
 
 const DISCIPLINE_OPTIONS = [
   'Civil / Structure',
+  'Civil / Architecture',
   'Architecture',
   'Mechanical / HVAC',
   'Electrical / MEP',
@@ -69,45 +71,45 @@ const DISCIPLINE_OPTIONS = [
 
 const DEFAULT_HSE_CHECKLIST = [
   {
-    id: 'hse-1',
-    isoRef: 'ISO 45001 Cl. 8.1.2',
-    category: 'Site & Access',
-    label: 'Site perimeter fencing, warning signage & controlled access verified',
+    id: 's1',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'PPE',
+    label: 'Full PPE compliance verified (Hard hats, Hi-Vis, Steel-toe boots, Eye protection)',
     checked: true
   },
   {
-    id: 'hse-2',
-    isoRef: 'ISO 45001 Cl. 8.1',
-    category: 'PPE Compliance',
-    label: 'Mandatory PPE (helmets, safety boots, high-vis vests, harnesses) enforced on site',
+    id: 's2',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'Briefing',
+    label: 'Morning Toolbox Talk (TBT) conducted & signed by all site supervisors',
     checked: true
   },
   {
-    id: 'hse-3',
-    isoRef: 'ISO 19650-2 Cl. 5.4',
-    category: 'Method & Risk',
-    label: 'Approved Method Statements (MST) & Risk Assessments (HIRA) issued for active tasks',
+    id: 's3',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'Scaffolding',
+    label: 'Scaffolding green-tagged & edge protection / fall arrest systems inspected',
     checked: true
   },
   {
-    id: 'hse-4',
-    isoRef: 'ISO 45001 Cl. 8.1.4',
-    category: 'Equipment & Lifting',
-    label: 'Cranes, scaffolding, excavation shoring & power tools inspected & tagged',
-    checked: false
+    id: 's4',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'Excavation',
+    label: 'Excavation shoring, trench barriers & underground utility permits checked',
+    checked: true
   },
   {
-    id: 'hse-5',
-    isoRef: 'ISO 45001 Cl. 8.2',
-    category: 'Emergency Readiness',
-    label: 'First-aid station, fire extinguishers & emergency evacuation routes accessible',
-    checked: false
+    id: 's5',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'Lifting',
+    label: 'Tower crane / lifting gear daily pre-use inspection & banksman assigned',
+    checked: true
   },
   {
-    id: 'hse-6',
-    isoRef: 'ISO 14001 / 45001',
-    category: 'Housekeeping & Waste',
-    label: 'Material stacking, rebar caps & construction waste segregation maintained',
+    id: 's6',
+    isoRef: 'ISO 45001 / UK HSE',
+    category: 'Electrical',
+    label: 'Temporary electrical DB boards ELCB tested & fire extinguishers accessible',
     checked: true
   }
 ];
@@ -116,84 +118,98 @@ const DEFAULT_PROJECTS = [
   {
     id: 'PRJ-2026',
     name: 'COMMERCIAL HIGH-RISE TOWER & INFRASTRUCTURE',
-    client: 'Alipur Commercial Developers',
-    consultant: 'NESPAK / Associated Consultants',
-    contractor: 'mahmood815-webdev Construction & BIM',
-    location: 'Alipur, Muzaffargarh, Punjab',
+    client: 'mahmood815-webdev',
+    consultant: 'mahmood815-webdev',
+    contractor: 'Apex Global Construction Ltd.',
+    location: 'Alipur, Pakistan',
     startDate: '2026-01-15'
   }
 ];
-
-const INITIAL_ENTRIES = [
-  {
-    id: 'sub-0001-r0',
-    doc_id: 'PRJ-2026-CON-Z1-SUB-0001',
-    project_id: 'PRJ-2026',
-    register_type: 'SUB',
-    revision: 0,
-    is_latest: true,
-    title: 'Substation Foundation Reinforcement Shop Drawing & Bar Bending Schedule',
-    description: 'Reinforcement layout, lap lengths, and BBS for Grid A-D substation raft.',
-    drawing_no: 'DWG-ST-104',
-    boq_no: 'BOQ-03.2.1',
-    discipline: 'Civil / Structure',
-    submitted_date: '2026-11-10',
-    final_date: '2026-11-20',
-    sla_days: 14,
-    status: 'Approved (Code A)',
-    cloud_link: 'https://drive.google.com',
-    attachments: []
-  },
-  {
-    id: 'sub-0002-r1',
-    doc_id: 'PRJ-2026-CON-Z1-SUB-0002',
-    project_id: 'PRJ-2026',
-    register_type: 'SUB',
-    revision: 1,
-    is_latest: true,
-    title: 'Main LV Switchgear & Distribution Board Technical Submittal',
-    description: 'Updated busbar rating and CT accuracy class per consultant comment.',
-    drawing_no: 'DWG-EL-201',
-    boq_no: 'BOQ-05.1.4',
-    discipline: 'Electrical / MEP',
-    submitted_date: '2026-11-15',
-    final_date: '2026-11-29',
-    sla_days: 14,
-    status: 'Approved as Noted (Code B)',
-    cloud_link: '',
-    attachments: []
-  },
-  {
-    id: 'sub-0003-r0',
-    doc_id: 'PRJ-2026-CON-Z1-SUB-0003',
-    project_id: 'PRJ-2026',
-    register_type: 'SUB',
-    revision: 0,
-    is_latest: true,
-    title: 'Chilled Water Piping Isometric & Valve Schedule',
-    description: 'Riser routing, balancing valves, and insulation spec for towers A & B.',
-    drawing_no: 'DWG-HV-305',
-    boq_no: 'BOQ-06.4.2',
-    discipline: 'Mechanical / HVAC',
-    submitted_date: '2026-12-01',
-    final_date: '',
-    sla_days: 14,
-    status: 'Under Review',
-    cloud_link: '',
-    attachments: []
-  }
-];
-
-const SOCIAL_PROFILES = {
-  github: { label: 'GitHub', url: 'https://github.com/mahmood815-webdev' },
-  linkedin: { label: 'LinkedIn', url: 'https://www.linkedin.com/in/mahmood815webdev/' }
-};
 
 function normalizeStatusLabel(status) {
   if (!status) return 'Under Review';
   if (status === 'Approved (Code B)') return 'Approved as Noted (Code B)';
   return status;
 }
+
+function parseRevNumber(revVal) {
+  if (typeof revVal === 'number' && !Number.isNaN(revVal)) return revVal;
+  const match = String(revVal || '0').match(/\d+/);
+  return match ? Number(match[0]) : 0;
+}
+
+function normalizeAttachments(row) {
+  if (Array.isArray(row.attachments) && row.attachments.length > 0) {
+    return row.attachments;
+  }
+  if (row.attachment && typeof row.attachment === 'object' && row.attachment.name) {
+    return [row.attachment];
+  }
+  return [];
+}
+
+function normalizeRow(row, fallbackProjectId = 'PRJ-2026') {
+  const revNum = parseRevNumber(row.revision ?? row.rev ?? 0);
+  const docCode = row.doc_id || row.id || 'PRJ-2026-CON-Z1-SUB-0001';
+  const disciplines = Array.isArray(row.disciplines) ? row.disciplines.join(' / ') : '';
+
+  return {
+    id: row.id ? `${row.id}-r${revNum}` : `${docCode}-r${revNum}`,
+    doc_id: docCode,
+    project_id: row.project_id || fallbackProjectId,
+    register_type: row.register_type || row.register || 'SUB',
+    revision: revNum,
+    is_latest: row.is_latest !== false,
+    title: row.title || '',
+    description: row.description || row.itemDescription || row.comments || '',
+    drawing_no: row.drawing_no || row.drawingNo || row.dwgNo || 'N/A',
+    boq_no: row.boq_no || row.boqRef || row.boqNo || 'N/A',
+    discipline: row.discipline || disciplines || 'Civil / Structure',
+    submitted_date: row.submitted_date || row.date || '',
+    final_date: row.final_date || '',
+    sla_days: Number(row.sla_days || 14),
+    status: normalizeStatusLabel(row.status),
+    cloud_link: row.cloud_link || row.link || '',
+    attachments: normalizeAttachments(row)
+  };
+}
+
+const INITIAL_ENTRIES = [
+  normalizeRow({
+    id: 'PRJ-2026-CON-Z1-SUB-0001',
+    rev: 'Rev 0',
+    date: '2026-11-10',
+    title: 'Substation Foundation Reinforcement Shop Drawing & Bar Bending Schedule',
+    disciplines: ['Civil', 'Structure'],
+    status: 'Approved (Code A)',
+    drawingNo: 'DWG-ST-104',
+    boqRef: 'BOQ-03.2.1',
+    itemDescription: 'Complete reinforcement detailing for Grade C40 concrete raft foundation.',
+    attachment: { name: 'DWG-ST-104_Rev0.pdf', size: '4.20 MB', url: '' }
+  }),
+  normalizeRow({
+    id: 'PRJ-2026-CON-Z2-SUB-0002',
+    rev: 'Rev 1',
+    date: '2026-11-12',
+    title: 'Main LV Switchgear & Distribution Board Technical Submittal',
+    disciplines: ['Electrical'],
+    status: 'Approved as Noted (Code B)',
+    drawingNo: 'DWG-EL-209',
+    boqRef: 'BOQ-16.1.4',
+    itemDescription: '4000A Form 4B Type 2 main low-voltage switchgear assembly.'
+  }),
+  normalizeRow({
+    id: 'PRJ-2026-CON-Z1-SUB-0003',
+    rev: 'Rev 0',
+    date: '2026-11-14',
+    title: 'Chilled Water Primary Pumps & Vibration Isolators Submittal',
+    disciplines: ['HVAC', 'Plumbing & Drainage'],
+    status: 'Under Review',
+    drawingNo: 'DWG-HV-302',
+    boqRef: 'BOQ-15.4.2',
+    itemDescription: 'Duty/Standby end-suction centrifugal chilled water pumps.'
+  })
+];
 
 function escapeCsvCell(value) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -227,34 +243,17 @@ function getStatusBadgeClass(status) {
   return 'bg-orange-900 text-orange-100 border border-orange-400/70';
 }
 
-function normalizeRow(row) {
-  const revNum = Number(row.revision ?? 0) || 0;
-  return {
-    id: row.id || `${row.doc_id || 'DOC'}-r${revNum}`,
-    doc_id: row.doc_id || row.id || '',
-    project_id: row.project_id || 'PRJ-2026',
-    register_type: row.register_type || 'SUB',
-    revision: revNum,
-    is_latest: row.is_latest !== false,
-    title: row.title || '',
-    description: row.description || '',
-    drawing_no: row.drawing_no || 'N/A',
-    boq_no: row.boq_no || 'N/A',
-    discipline: row.discipline || 'Civil / Structure',
-    submitted_date: row.submitted_date || '',
-    final_date: row.final_date || '',
-    sla_days: Number(row.sla_days || 14),
-    status: normalizeStatusLabel(row.status),
-    cloud_link: row.cloud_link || '',
-    attachments: Array.isArray(row.attachments) ? row.attachments : []
-  };
-}
+const SOCIAL_PROFILES = {
+  github: { label: 'GitHub', url: 'https://github.com/mahmood815-webdev' },
+  linkedin: { label: 'LinkedIn', url: 'https://www.linkedin.com/in/mahmood815webdev/' }
+};
 
 export default function App() {
+  const backupInputRef = useRef(null);
   const todayStr = new Date().toISOString().split('T')[0];
 
   const [darkMode, setDarkMode] = useState(false);
-  const [location, setLocation] = useState('Alipur, Pakistan • 23°C Clear');
+  const [location, setLocation] = useState('Alipur, Pakistan • 24°C Partly Cloudy');
   const [isEditingLocation, setIsEditingLocation] = useState(false);
   const [showAllRevisions, setShowAllRevisions] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
@@ -266,7 +265,7 @@ export default function App() {
   const [registers, setRegisters] = useState(() => readStorage('iso_registers', DEFAULT_REGISTERS));
   const [activeRegister, setActiveRegister] = useState('SUB');
   const [entries, setEntries] = useState(() =>
-    readStorage('iso_entries', INITIAL_ENTRIES).map(normalizeRow)
+    readStorage('iso_entries', INITIAL_ENTRIES).map((r) => normalizeRow(r))
   );
   const [hseChecklist, setHseChecklist] = useState(() =>
     readStorage('iso_hse_checklist', DEFAULT_HSE_CHECKLIST)
@@ -294,7 +293,6 @@ export default function App() {
     contractor: '',
     location: ''
   });
-
   const [newRegCode, setNewRegCode] = useState('');
   const [newRegName, setNewRegName] = useState('');
 
@@ -306,7 +304,7 @@ export default function App() {
         .select('*')
         .order('created_at', { ascending: false });
       if (error || !Array.isArray(data) || data.length === 0) return;
-      setEntries(data.map(normalizeRow));
+      setEntries(data.map((r) => normalizeRow(r)));
     } catch {
       // Keep localStorage fallback
     }
@@ -328,6 +326,55 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('iso_hse_checklist', JSON.stringify(hseChecklist)); } catch {}
   }, [hseChecklist]);
+
+  const handleImportBackupJson = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const sourceProjects = Array.isArray(parsed.projectsList) ? parsed.projectsList : [];
+        const code = sourceProjects[0]?.projectCode || 'PRJ-2026';
+
+        if (sourceProjects.length > 0) {
+          const mappedProjects = sourceProjects.map((p) => ({
+            id: p.projectCode || 'PRJ-2026',
+            name: p.projectName || 'COMMERCIAL HIGH-RISE TOWER & INFRASTRUCTURE',
+            client: p.client || '',
+            consultant: p.consultant || '',
+            contractor: p.contractor || '',
+            location: p.location || 'Alipur, Pakistan',
+            startDate: todayStr
+          }));
+          setProjects(mappedProjects);
+          setSelectedProjectId(mappedProjects[0].id);
+        }
+
+        if (Array.isArray(parsed.dailySafetyChecklist?.items)) {
+          setHseChecklist(
+            parsed.dailySafetyChecklist.items.map((item) => ({
+              id: item.id,
+              isoRef: parsed.siteSafetyWeather?.ukStandard || 'ISO 45001:2018',
+              category: 'Site Safety',
+              label: item.label,
+              checked: Boolean(item.checked)
+            }))
+          );
+        }
+
+        if (Array.isArray(parsed.entries)) {
+          const normalized = parsed.entries.map((entry) => normalizeRow(entry, code));
+          setEntries(normalized);
+          setSyncMessage(`Imported ${normalized.length} records from ${file.name}.`);
+        }
+      } catch {
+        alert('Invalid JSON backup file.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
@@ -357,10 +404,7 @@ export default function App() {
     e.preventDefault();
     const code = newProj.id.trim().toUpperCase();
     if (!code || !newProj.name.trim()) return;
-    if (projects.some((p) => p.id === code)) {
-      alert('Project code already exists.');
-      return;
-    }
+    if (projects.some((p) => p.id === code)) return alert('Project code already exists.');
     const created = { ...newProj, id: code, name: newProj.name.trim().toUpperCase(), startDate: todayStr };
     setProjects((prev) => [...prev, created]);
     setSelectedProjectId(code);
@@ -560,6 +604,10 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => backupInputRef.current?.click()} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${subtleBtnClass}`}>
+              <Upload className="w-3.5 h-3.5 text-sky-500" /> Import JSON
+            </button>
+            <input ref={backupInputRef} type="file" accept=".json,application/json" onChange={handleImportBackupJson} className="hidden" />
             <button type="button" onClick={() => handleOpenSocial('github')} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${subtleBtnClass}`}>
               <Code2 className="w-3.5 h-3.5" /> GitHub
             </button>
@@ -615,9 +663,7 @@ export default function App() {
         <aside className={`lg:col-span-3 xl:col-span-2 rounded-xl border p-2.5 h-fit ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200 dark:border-slate-700">
             <span className="font-bold uppercase text-[11px]">Registers ({registers.length - 1})</span>
-            <button type="button" onClick={() => setShowManageRegistersModal(true)} className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold">
-              + Add
-            </button>
+            <button type="button" onClick={() => setShowManageRegistersModal(true)} className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold">+ Add</button>
           </div>
           <select value={activeRegister} onChange={(e) => setActiveRegister(e.target.value)} className={`w-full mb-2 px-2 py-1.5 rounded-lg border text-xs ${inputClass}`}>
             {registers.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}

@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { supabase } from '../supabaseClient';
 
 const FINAL_STATUSES = [
   'Approved (Code A)',
@@ -19,11 +19,8 @@ export function getTurnaroundInfo(record) {
     return { days: null, label: '—', isFinal: false, isOverdue: false };
   }
 
-  const isFinal =
-    FINAL_STATUSES.includes(record.status) || Boolean(record.final_date);
-  const end = record.final_date
-    ? new Date(`${record.final_date}T00:00:00`)
-    : new Date();
+  const isFinal = FINAL_STATUSES.includes(record.status) || Boolean(record.final_date);
+  const end = record.final_date ? new Date(`${record.final_date}T00:00:00`) : new Date();
   end.setHours(0, 0, 0, 0);
 
   const days = Math.max(0, Math.round((end - start) / 86400000));
@@ -34,10 +31,29 @@ export function getTurnaroundInfo(record) {
     days,
     isFinal,
     isOverdue,
-    label: isFinal
-      ? `${days} day${days === 1 ? '' : 's'} (Final)`
-      : `${days} day${days === 1 ? '' : 's'} open`,
+    label: isFinal ? `${days}d Final` : `${days}d Open`,
   };
+}
+
+export async function uploadSubmittalFiles(docId, revision, fileList) {
+  const uploaded = [];
+  for (const file of fileList) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `${docId}/rev-${revision}/${Date.now()}-${safeName}`;
+    const { error } = await supabase.storage
+      .from('submittal-files')
+      .upload(path, file, { upsert: false });
+    if (error) throw error;
+
+    uploaded.push({
+      name: file.name,
+      path,
+      size: file.size,
+      type: file.type,
+      uploaded_at: new Date().toISOString(),
+    });
+  }
+  return uploaded;
 }
 
 export async function openSubmittalFile(path) {
@@ -45,9 +61,8 @@ export async function openSubmittalFile(path) {
   const { data, error } = await supabase.storage
     .from('submittal-files')
     .createSignedUrl(path, 300);
-
   if (error || !data?.signedUrl) {
-    throw error || new Error('Could not create signed file URL.');
+    throw error || new Error('Could not create signed URL.');
   }
   window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
 }
