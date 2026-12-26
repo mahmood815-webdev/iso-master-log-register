@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Sun,
   Moon,
@@ -13,18 +13,19 @@ import {
   ExternalLink,
   X,
   Layers,
-  CheckSquare,
-  Square,
   Code2,
   Briefcase,
   Pencil,
   Eye,
-  BarChart3,
-  HardHat,
-  Download
+  Download,
+  Paperclip,
+  GitBranch,
+  Clock
 } from 'lucide-react';
+import { supabase } from './supabaseClient';
+import { getTurnaroundInfo, openSubmittalFile } from './submittalTracker';
+import SubmittalModal from './SubmittalModal';
 
-// Standard ISO 19650 Registers
 const DEFAULT_REGISTERS = [
   { code: 'ALL', name: 'All Registers (Master Log)' },
   { code: 'SUB', name: 'Submittals (SUB)' },
@@ -52,6 +53,7 @@ const STATUS_OPTIONS = [
   'Approved (Code A)',
   'Approved as Noted (Code B)',
   'Under Review',
+  'Revise & Resubmit (Code C)',
   'Action Required (Code C)',
   'Rejected (Code D)'
 ];
@@ -65,7 +67,6 @@ const DISCIPLINE_OPTIONS = [
   'HSE / Safety'
 ];
 
-// ISO 45001 & ISO 19650 Construction Management Checklist
 const DEFAULT_HSE_CHECKLIST = [
   {
     id: 'hse-1',
@@ -125,55 +126,67 @@ const DEFAULT_PROJECTS = [
 
 const INITIAL_ENTRIES = [
   {
-    id: 'PRJ-2026-CON-Z1-SUB-0001',
-    projectId: 'PRJ-2026',
-    register: 'SUB',
-    rev: 'Rev 0',
+    id: 'sub-0001-r0',
+    doc_id: 'PRJ-2026-CON-Z1-SUB-0001',
+    project_id: 'PRJ-2026',
+    register_type: 'SUB',
+    revision: 0,
+    is_latest: true,
     title: 'Substation Foundation Reinforcement Shop Drawing & Bar Bending Schedule',
-    dwgNo: 'DWG-ST-104',
-    boqNo: 'BOQ-03.2.1',
+    description: 'Reinforcement layout, lap lengths, and BBS for Grid A-D substation raft.',
+    drawing_no: 'DWG-ST-104',
+    boq_no: 'BOQ-03.2.1',
     discipline: 'Civil / Structure',
-    date: '2026-11-10',
+    submitted_date: '2026-11-10',
+    final_date: '2026-11-20',
+    sla_days: 14,
     status: 'Approved (Code A)',
-    link: 'https://drive.google.com'
+    cloud_link: 'https://drive.google.com',
+    attachments: []
   },
   {
-    id: 'PRJ-2026-CON-Z1-SUB-0002',
-    projectId: 'PRJ-2026',
-    register: 'SUB',
-    rev: 'Rev 1',
+    id: 'sub-0002-r1',
+    doc_id: 'PRJ-2026-CON-Z1-SUB-0002',
+    project_id: 'PRJ-2026',
+    register_type: 'SUB',
+    revision: 1,
+    is_latest: true,
     title: 'Main LV Switchgear & Distribution Board Technical Submittal',
-    dwgNo: 'DWG-EL-201',
-    boqNo: 'BOQ-05.1.4',
+    description: 'Updated busbar rating and CT accuracy class per consultant comment.',
+    drawing_no: 'DWG-EL-201',
+    boq_no: 'BOQ-05.1.4',
     discipline: 'Electrical / MEP',
-    date: '2026-11-15',
+    submitted_date: '2026-11-15',
+    final_date: '2026-11-29',
+    sla_days: 14,
     status: 'Approved as Noted (Code B)',
-    link: ''
+    cloud_link: '',
+    attachments: []
   },
   {
-    id: 'PRJ-2026-CON-Z1-SUB-0003',
-    projectId: 'PRJ-2026',
-    register: 'SUB',
-    rev: 'Rev 0',
+    id: 'sub-0003-r0',
+    doc_id: 'PRJ-2026-CON-Z1-SUB-0003',
+    project_id: 'PRJ-2026',
+    register_type: 'SUB',
+    revision: 0,
+    is_latest: true,
     title: 'Chilled Water Piping Isometric & Valve Schedule',
-    dwgNo: 'DWG-HV-305',
-    boqNo: 'BOQ-06.4.2',
+    description: 'Riser routing, balancing valves, and insulation spec for towers A & B.',
+    drawing_no: 'DWG-HV-305',
+    boq_no: 'BOQ-06.4.2',
     discipline: 'Mechanical / HVAC',
-    date: '2026-12-01',
+    submitted_date: '2026-12-01',
+    final_date: '',
+    sla_days: 14,
     status: 'Under Review',
-    link: ''
+    cloud_link: '',
+    attachments: []
   }
 ];
 
 const SOCIAL_PROFILES = {
-  github: {
-    label: 'GitHub',
-    url: 'https://github.com/mahmood815-webdev'
-  },
-  linkedin: {
-    label: 'LinkedIn',
-    url: 'https://www.linkedin.com/in/mahmood815webdev/'
-  }
+  github: { label: 'GitHub', url: 'https://github.com/mahmood815-webdev' },
+  linkedin: { label: 'LinkedIn', url: 'https://www.linkedin.com/in/mahmood815webdev/' }
 };
 
 function normalizeStatusLabel(status) {
@@ -183,8 +196,7 @@ function normalizeStatusLabel(status) {
 }
 
 function escapeCsvCell(value) {
-  const str = String(value ?? '');
-  return `"${str.replace(/"/g, '""')}"`;
+  return `"${String(value ?? '').replace(/"/g, '""')}"`;
 }
 
 function readStorage(key, fallback) {
@@ -215,27 +227,47 @@ function getStatusBadgeClass(status) {
   return 'bg-orange-900 text-orange-100 border border-orange-400/70';
 }
 
+function normalizeRow(row) {
+  const revNum = Number(row.revision ?? 0) || 0;
+  return {
+    id: row.id || `${row.doc_id || 'DOC'}-r${revNum}`,
+    doc_id: row.doc_id || row.id || '',
+    project_id: row.project_id || 'PRJ-2026',
+    register_type: row.register_type || 'SUB',
+    revision: revNum,
+    is_latest: row.is_latest !== false,
+    title: row.title || '',
+    description: row.description || '',
+    drawing_no: row.drawing_no || 'N/A',
+    boq_no: row.boq_no || 'N/A',
+    discipline: row.discipline || 'Civil / Structure',
+    submitted_date: row.submitted_date || '',
+    final_date: row.final_date || '',
+    sla_days: Number(row.sla_days || 14),
+    status: normalizeStatusLabel(row.status),
+    cloud_link: row.cloud_link || '',
+    attachments: Array.isArray(row.attachments) ? row.attachments : []
+  };
+}
+
 export default function App() {
+  const todayStr = new Date().toISOString().split('T')[0];
+
   const [darkMode, setDarkMode] = useState(false);
   const [location, setLocation] = useState('Alipur, Pakistan • 23°C Clear');
   const [isEditingLocation, setIsEditingLocation] = useState(false);
-
-  const [socialStatus, setSocialStatus] = useState({
-    type: 'ready',
-    text: 'Profiles ready — opens in a new browser window'
-  });
+  const [showAllRevisions, setShowAllRevisions] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
 
   const [projects, setProjects] = useState(() => readStorage('iso_projects', DEFAULT_PROJECTS));
-  const [selectedProjectId, setSelectedProjectId] = useState(() => {
-    const initial = readStorage('iso_projects', DEFAULT_PROJECTS);
-    return initial[0]?.id || 'PRJ-2026';
-  });
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    () => readStorage('iso_projects', DEFAULT_PROJECTS)[0]?.id || 'PRJ-2026'
+  );
   const [registers, setRegisters] = useState(() => readStorage('iso_registers', DEFAULT_REGISTERS));
   const [activeRegister, setActiveRegister] = useState('SUB');
-  const [entries, setEntries] = useState(() => {
-    const loaded = readStorage('iso_entries', INITIAL_ENTRIES);
-    return loaded.map((item) => ({ ...item, status: normalizeStatusLabel(item.status) }));
-  });
+  const [entries, setEntries] = useState(() =>
+    readStorage('iso_entries', INITIAL_ENTRIES).map(normalizeRow)
+  );
   const [hseChecklist, setHseChecklist] = useState(() =>
     readStorage('iso_hse_checklist', DEFAULT_HSE_CHECKLIST)
   );
@@ -244,13 +276,15 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [disciplineFilter, setDisciplineFilter] = useState('All');
 
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [isNewRevision, setIsNewRevision] = useState(false);
+
   const [showHseModal, setShowHseModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [showProjectInfoModal, setShowProjectInfoModal] = useState(false);
-  const [showNewEntryModal, setShowNewEntryModal] = useState(false);
   const [showManageRegistersModal, setShowManageRegistersModal] = useState(false);
   const [viewEntry, setViewEntry] = useState(null);
-  const [editingEntryId, setEditingEntryId] = useState(null);
 
   const [newProj, setNewProj] = useState({
     id: '',
@@ -261,89 +295,56 @@ export default function App() {
     location: ''
   });
 
-  const [entryForm, setEntryForm] = useState({
-    register: 'SUB',
-    rev: 'Rev 0',
-    title: '',
-    dwgNo: '',
-    boqNo: '',
-    discipline: 'Civil / Structure',
-    status: 'Under Review',
-    link: ''
-  });
-
   const [newRegCode, setNewRegCode] = useState('');
   const [newRegName, setNewRegName] = useState('');
 
-  useEffect(() => {
+  const fetchLogs = useCallback(async () => {
+    if (!supabase?.from) return;
     try {
-      localStorage.setItem('iso_projects', JSON.stringify(projects));
+      const { data, error } = await supabase
+        .from('logs')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error || !Array.isArray(data) || data.length === 0) return;
+      setEntries(data.map(normalizeRow));
     } catch {
-      // Ignore storage errors
+      // Keep localStorage fallback
     }
+  }, []);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
+
+  useEffect(() => {
+    try { localStorage.setItem('iso_projects', JSON.stringify(projects)); } catch {}
   }, [projects]);
-
   useEffect(() => {
-    try {
-      localStorage.setItem('iso_registers', JSON.stringify(registers));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem('iso_registers', JSON.stringify(registers)); } catch {}
   }, [registers]);
-
   useEffect(() => {
-    try {
-      localStorage.setItem('iso_entries', JSON.stringify(entries));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem('iso_entries', JSON.stringify(entries)); } catch {}
   }, [entries]);
-
   useEffect(() => {
-    try {
-      localStorage.setItem('iso_hse_checklist', JSON.stringify(hseChecklist));
-    } catch {
-      // Ignore storage errors
-    }
+    try { localStorage.setItem('iso_hse_checklist', JSON.stringify(hseChecklist)); } catch {}
   }, [hseChecklist]);
 
   const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
   const checkedHseCount = hseChecklist.filter((item) => item.checked).length;
 
   const subtleBtnClass = darkMode
-    ? 'bg-slate-800/90 border-slate-600 text-slate-100 hover:bg-slate-700 hover:border-sky-400 hover:text-white'
-    : 'bg-white border-slate-300 text-slate-800 hover:bg-sky-50 hover:border-sky-500 hover:text-slate-950';
-
+    ? 'bg-slate-800/90 border-slate-600 text-slate-100 hover:bg-slate-700'
+    : 'bg-white border-slate-300 text-slate-800 hover:bg-sky-50';
   const editBtnClass = darkMode
-    ? 'bg-sky-950 border-sky-500 text-sky-100 hover:bg-sky-700 hover:text-white'
+    ? 'bg-sky-950 border-sky-500 text-sky-100 hover:bg-sky-700'
     : 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-600 hover:text-white';
-
   const inputClass = darkMode
     ? 'bg-slate-800/90 border-slate-600 text-slate-100 placeholder-slate-400 focus:border-sky-400'
     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-sky-600';
 
-  const handleOpenSocial = (platformKey) => {
-    const profile = SOCIAL_PROFILES[platformKey];
-    if (!profile) return;
-
-    const timeStr = new Date().toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-    const newWin = window.open(profile.url, '_blank', 'noopener,noreferrer');
-
-    if (newWin) {
-      setSocialStatus({
-        type: 'opened',
-        text: `Opened ${profile.label} in new window at ${timeStr}`
-      });
-    } else {
-      setSocialStatus({
-        type: 'blocked',
-        text: `Popup blocked for ${profile.label} — allow popups for this site`
-      });
-    }
+  const handleOpenSocial = (key) => {
+    const profile = SOCIAL_PROFILES[key];
+    if (profile) window.open(profile.url, '_blank', 'noopener,noreferrer');
   };
 
   const toggleHseItem = (id) => {
@@ -354,29 +355,21 @@ export default function App() {
 
   const handleAddProject = (e) => {
     e.preventDefault();
-    if (!newProj.id.trim() || !newProj.name.trim()) return;
-    const formattedCode = newProj.id.trim().toUpperCase();
-    if (projects.some((p) => p.id === formattedCode)) {
+    const code = newProj.id.trim().toUpperCase();
+    if (!code || !newProj.name.trim()) return;
+    if (projects.some((p) => p.id === code)) {
       alert('Project code already exists.');
       return;
     }
-    const created = {
-      ...newProj,
-      id: formattedCode,
-      name: newProj.name.trim().toUpperCase(),
-      startDate: new Date().toISOString().split('T')[0]
-    };
+    const created = { ...newProj, id: code, name: newProj.name.trim().toUpperCase(), startDate: todayStr };
     setProjects((prev) => [...prev, created]);
-    setSelectedProjectId(created.id);
+    setSelectedProjectId(code);
     setNewProj({ id: '', name: '', client: '', consultant: '', contractor: '', location: '' });
     setShowNewProjectModal(false);
   };
 
   const handleDeleteProject = () => {
-    if (projects.length <= 1) {
-      alert('At least one active project is required.');
-      return;
-    }
+    if (projects.length <= 1) return alert('At least one active project is required.');
     if (window.confirm(`Delete project ${selectedProjectId}?`)) {
       const updated = projects.filter((p) => p.id !== selectedProjectId);
       setProjects(updated);
@@ -384,340 +377,182 @@ export default function App() {
     }
   };
 
-  const openCreateEntryModal = () => {
-    setEditingEntryId(null);
-    setEntryForm({
-      register: activeRegister === 'ALL' ? 'SUB' : activeRegister,
-      rev: 'Rev 0',
-      title: '',
-      dwgNo: '',
-      boqNo: '',
+  const openCreateModal = () => {
+    const regCode = activeRegister === 'ALL' ? 'SUB' : activeRegister;
+    const count =
+      entries.filter((e) => e.project_id === selectedProjectId && e.register_type === regCode).length + 1;
+    setIsNewRevision(false);
+    setSelectedRecord({
+      doc_id: `${selectedProjectId}-CON-Z1-${regCode}-${String(count).padStart(4, '0')}`,
+      register_type: regCode,
+      revision: 0,
       discipline: disciplineFilter === 'All' ? 'Civil / Structure' : disciplineFilter,
       status: 'Under Review',
-      link: ''
+      submitted_date: todayStr,
+      sla_days: 14,
+      attachments: []
     });
-    setShowNewEntryModal(true);
+    setModalOpen(true);
   };
 
-  const openEditEntryModal = (item) => {
-    setEditingEntryId(item.id);
-    setEntryForm({
-      register: item.register,
-      rev: item.rev,
-      title: item.title,
-      dwgNo: item.dwgNo === 'N/A' ? '' : item.dwgNo,
-      boqNo: item.boqNo === 'N/A' ? '' : item.boqNo,
-      discipline: item.discipline,
-      status: normalizeStatusLabel(item.status),
-      link: item.link || ''
-    });
-    setShowNewEntryModal(true);
+  const openEditModal = (row) => {
+    setIsNewRevision(false);
+    setSelectedRecord(row);
+    setModalOpen(true);
   };
 
-  const handleSaveEntry = (e) => {
-    e.preventDefault();
-    if (!entryForm.title.trim()) return;
+  const openRevisionModal = (row) => {
+    setIsNewRevision(true);
+    setSelectedRecord(row);
+    setModalOpen(true);
+  };
 
-    const normalizedStatus = normalizeStatusLabel(entryForm.status);
+  async function handleSaveSubmittal(payload, { isNewRevision: revMode, previousId }) {
+    const recordWithProject = normalizeRow({
+      ...payload,
+      project_id: selectedProjectId,
+      id: `${payload.doc_id}-r${payload.revision}-${Date.now()}`
+    });
 
-    if (editingEntryId) {
-      setEntries((prev) =>
-        prev.map((item) =>
-          item.id === editingEntryId
-            ? {
-                ...item,
-                register: entryForm.register,
-                rev: entryForm.rev.trim() || 'Rev 0',
-                title: entryForm.title.trim(),
-                dwgNo: entryForm.dwgNo.trim() || 'N/A',
-                boqNo: entryForm.boqNo.trim() || 'N/A',
-                discipline: entryForm.discipline,
-                status: normalizedStatus,
-                link: entryForm.link.trim()
-              }
-            : item
-        )
-      );
-      setEditingEntryId(null);
-      setShowNewEntryModal(false);
-      return;
+    if (supabase?.from) {
+      try {
+        if (revMode && previousId) {
+          await supabase.from('logs').update({ is_latest: false }).eq('id', previousId);
+          const { error } = await supabase.from('logs').insert([recordWithProject]);
+          if (error) throw error;
+        } else if (previousId) {
+          const { error } = await supabase.from('logs').update(recordWithProject).eq('id', previousId);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.from('logs').insert([recordWithProject]);
+          if (error) throw error;
+        }
+        await fetchLogs();
+        setSyncMessage('Saved to Supabase logs.');
+        return;
+      } catch {
+        setSyncMessage('Saved locally (Supabase sync unavailable).');
+      }
     }
 
-    const regCode = entryForm.register === 'ALL' ? 'SUB' : entryForm.register;
-    const count =
-      entries.filter((item) => item.projectId === selectedProjectId && item.register === regCode)
-        .length + 1;
-    const newDocId = `${selectedProjectId}-CON-Z1-${regCode}-${String(count).padStart(4, '0')}`;
+    setEntries((prev) => {
+      if (revMode && previousId) {
+        return [
+          recordWithProject,
+          ...prev.map((item) => (item.id === previousId ? { ...item, is_latest: false } : item))
+        ];
+      }
+      if (previousId) {
+        return prev.map((item) => (item.id === previousId ? recordWithProject : item));
+      }
+      return [recordWithProject, ...prev];
+    });
+  }
 
-    const newItem = {
-      id: newDocId,
-      projectId: selectedProjectId,
-      register: regCode,
-      rev: entryForm.rev.trim() || 'Rev 0',
-      title: entryForm.title.trim(),
-      dwgNo: entryForm.dwgNo.trim() || 'N/A',
-      boqNo: entryForm.boqNo.trim() || 'N/A',
-      discipline: entryForm.discipline,
-      date: new Date().toISOString().split('T')[0],
-      status: normalizedStatus,
-      link: entryForm.link.trim()
-    };
-
-    setEntries((prev) => [newItem, ...prev]);
-    setShowNewEntryModal(false);
+  const handleDeleteEntry = async (id) => {
+    if (!window.confirm('Delete this document record?')) return;
+    if (supabase?.from) {
+      try { await supabase.from('logs').delete().eq('id', id); } catch {}
+    }
+    setEntries((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleDeleteEntry = (id) => {
-    if (window.confirm('Delete this document record?')) {
-      setEntries((prev) => prev.filter((item) => item.id !== id));
-    }
+  const handleLogout = async () => {
+    try { if (supabase?.auth) await supabase.auth.signOut(); } catch {}
+    alert('Session Saved & Logged Out');
   };
 
   const handleAddRegister = (e) => {
     e.preventDefault();
-    if (!newRegCode.trim() || !newRegName.trim()) return;
     const code = newRegCode.toUpperCase().trim();
-    if (registers.some((r) => r.code === code)) {
-      alert('This register code already exists.');
-      return;
-    }
+    if (!code || !newRegName.trim()) return;
+    if (registers.some((r) => r.code === code)) return alert('This register code already exists.');
     setRegisters((prev) => [...prev, { code, name: `${newRegName.trim()} (${code})` }]);
     setNewRegCode('');
     setNewRegName('');
   };
 
   const handleRemoveRegister = (code) => {
-    if (code === 'ALL' || code === 'SUB') {
-      alert('Core registers (ALL / SUB) cannot be removed.');
-      return;
-    }
+    if (code === 'ALL' || code === 'SUB') return alert('Core registers cannot be removed.');
     setRegisters((prev) => prev.filter((r) => r.code !== code));
     if (activeRegister === code) setActiveRegister('ALL');
   };
 
-  const projectEntries = entries.filter((e) => e.projectId === selectedProjectId);
+  const projectEntries = entries.filter((e) => e.project_id === selectedProjectId);
 
-  const filteredEntries = projectEntries.filter((item) => {
-    const matchesReg = activeRegister === 'ALL' || item.register === activeRegister;
+  const filteredEntries = projectEntries.filter((row) => {
+    if (!showAllRevisions && row.is_latest === false) return false;
+    const matchesReg = activeRegister === 'ALL' || row.register_type === activeRegister;
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch =
       !q ||
-      item.id.toLowerCase().includes(q) ||
-      item.title.toLowerCase().includes(q) ||
-      (item.dwgNo && item.dwgNo.toLowerCase().includes(q)) ||
-      (item.boqNo && item.boqNo.toLowerCase().includes(q)) ||
-      item.discipline.toLowerCase().includes(q);
-    const itemStatus = normalizeStatusLabel(item.status);
-    const matchesStatus = statusFilter === 'All' || itemStatus === statusFilter;
-    const matchesDisc = disciplineFilter === 'All' || item.discipline === disciplineFilter;
+      row.doc_id.toLowerCase().includes(q) ||
+      row.title.toLowerCase().includes(q) ||
+      row.description.toLowerCase().includes(q) ||
+      row.drawing_no.toLowerCase().includes(q) ||
+      row.boq_no.toLowerCase().includes(q);
+    const matchesStatus = statusFilter === 'All' || normalizeStatusLabel(row.status) === statusFilter;
+    const matchesDisc = disciplineFilter === 'All' || row.discipline === disciplineFilter;
     return matchesReg && matchesSearch && matchesStatus && matchesDisc;
   });
 
   const handleExportCsv = () => {
-    if (filteredEntries.length === 0) {
-      alert('No records available to export under current filters.');
-      return;
-    }
-
+    if (!filteredEntries.length) return alert('No records available to export.');
     const headers = [
-      'Doc ID',
-      'Project ID',
-      'Register',
-      'Revision',
-      'Title',
-      'Drawing No.',
-      'BOQ Ref',
-      'Discipline',
-      'Date',
-      'Status',
-      'Document Link'
+      'DOC ID', 'Rev', 'Latest', 'Title', 'Description', 'Drawing No.', 'BOQ Ref',
+      'Discipline', 'Submitted', 'Final Date', 'SLA Days', 'Tracker', 'Status', 'Files', 'Link'
     ];
-
-    const rows = filteredEntries.map((item) => [
-      escapeCsvCell(item.id),
-      escapeCsvCell(item.projectId),
-      escapeCsvCell(item.register),
-      escapeCsvCell(item.rev),
-      escapeCsvCell(item.title),
-      escapeCsvCell(item.dwgNo),
-      escapeCsvCell(item.boqNo),
-      escapeCsvCell(item.discipline),
-      escapeCsvCell(item.date),
-      escapeCsvCell(normalizeStatusLabel(item.status)),
-      escapeCsvCell(item.link || '')
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const csvRows = filteredEntries.map((row) => {
+      const tracker = getTurnaroundInfo(row);
+      return [
+        row.doc_id, `Rev ${row.revision}`, row.is_latest ? 'Yes' : 'No', row.title,
+        row.description, row.drawing_no, row.boq_no, row.discipline, row.submitted_date,
+        row.final_date, row.sla_days, tracker.label, row.status,
+        (row.attachments || []).map((f) => f.name).join(' | '), row.cloud_link
+      ].map(escapeCsvCell);
+    });
+    const csv = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...csvRows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const stamp = new Date().toISOString().split('T')[0];
-    const linkEl = document.createElement('a');
-    linkEl.href = url;
-    linkEl.setAttribute('download', `${selectedProjectId}-${activeRegister}-Master-Log-${stamp}.csv`);
-    document.body.appendChild(linkEl);
-    linkEl.click();
-    document.body.removeChild(linkEl);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedProjectId}-${activeRegister}-Tracker-${todayStr}.csv`;
+    a.click();
     URL.revokeObjectURL(url);
   };
 
-  const codeACount = projectEntries.filter(
-    (e) => normalizeStatusLabel(e.status) === 'Approved (Code A)'
-  ).length;
-  const codeBCount = projectEntries.filter(
-    (e) => normalizeStatusLabel(e.status) === 'Approved as Noted (Code B)'
-  ).length;
-  const reviewCount = projectEntries.filter(
-    (e) => normalizeStatusLabel(e.status) === 'Under Review'
-  ).length;
-  const codeCCount = projectEntries.filter(
-    (e) => normalizeStatusLabel(e.status) === 'Action Required (Code C)'
-  ).length;
-  const codeDCount = projectEntries.filter(
-    (e) => normalizeStatusLabel(e.status) === 'Rejected (Code D)'
-  ).length;
-
-  const totalCount = projectEntries.length || 1;
-  const statusChartItems = [
-    {
-      label: 'Code A (Approved)',
-      filterValue: 'Approved (Code A)',
-      count: codeACount,
-      pct: Math.round((codeACount / totalCount) * 100),
-      barClass: 'bg-emerald-500',
-      textClass: 'text-emerald-700 dark:text-emerald-300'
-    },
-    {
-      label: 'Code B (As Noted)',
-      filterValue: 'Approved as Noted (Code B)',
-      count: codeBCount,
-      pct: Math.round((codeBCount / totalCount) * 100),
-      barClass: 'bg-sky-500',
-      textClass: 'text-sky-700 dark:text-sky-300'
-    },
-    {
-      label: 'Under Review',
-      filterValue: 'Under Review',
-      count: reviewCount,
-      pct: Math.round((reviewCount / totalCount) * 100),
-      barClass: 'bg-amber-500',
-      textClass: 'text-amber-700 dark:text-amber-300'
-    },
-    {
-      label: 'Code C (Action Req.)',
-      filterValue: 'Action Required (Code C)',
-      count: codeCCount,
-      pct: Math.round((codeCCount / totalCount) * 100),
-      barClass: 'bg-orange-500',
-      textClass: 'text-orange-700 dark:text-orange-300'
-    },
-    {
-      label: 'Code D (Rejected)',
-      filterValue: 'Rejected (Code D)',
-      count: codeDCount,
-      pct: Math.round((codeDCount / totalCount) * 100),
-      barClass: 'bg-rose-500',
-      textClass: 'text-rose-700 dark:text-rose-300'
-    }
-  ];
-
-  const disciplinePalette = [
-    { barClass: 'bg-blue-600', textClass: 'text-blue-700 dark:text-blue-300' },
-    { barClass: 'bg-indigo-500', textClass: 'text-indigo-700 dark:text-indigo-300' },
-    { barClass: 'bg-cyan-500', textClass: 'text-cyan-700 dark:text-cyan-300' },
-    { barClass: 'bg-amber-500', textClass: 'text-amber-700 dark:text-amber-300' },
-    { barClass: 'bg-emerald-600', textClass: 'text-emerald-700 dark:text-emerald-300' },
-    { barClass: 'bg-rose-500', textClass: 'text-rose-700 dark:text-rose-300' }
-  ];
-
-  const disciplineChartItems = DISCIPLINE_OPTIONS.map((disc, idx) => {
-    const count = projectEntries.filter((e) => e.discipline === disc).length;
-    const pct = Math.round((count / totalCount) * 100);
-    const palette = disciplinePalette[idx % disciplinePalette.length];
-    return {
-      label: disc,
-      count,
-      pct,
-      barClass: palette.barClass,
-      textClass: palette.textClass
-    };
-  });
+  const latestEntries = projectEntries.filter((e) => e.is_latest !== false);
+  const codeACount = latestEntries.filter((e) => normalizeStatusLabel(e.status) === 'Approved (Code A)').length;
+  const reviewCount = latestEntries.filter((e) => normalizeStatusLabel(e.status) === 'Under Review').length;
+  const overdueCount = latestEntries.filter((e) => getTurnaroundInfo(e).isOverdue).length;
+  const totalCount = latestEntries.length || 1;
 
   return (
-    <div
-      className={`min-h-screen flex flex-col text-[12.5px] leading-snug transition-colors duration-200 ${
-        darkMode
-          ? 'bg-slate-950 text-slate-100 tracking-[0.01em]'
-          : 'bg-slate-100 text-slate-800'
-      }`}
-    >
-      {/* Top Navbar */}
-      <header
-        className={`sticky top-0 z-30 border-b ${
-          darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-        }`}
-      >
+    <div className={`min-h-screen flex flex-col text-[12.5px] ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-800'}`}>
+      <header className={`sticky top-0 z-30 border-b ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
         <div className="max-w-[1600px] mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-600 to-blue-800 text-white font-bold flex items-center justify-center text-sm shadow-sm">
-              M!
-            </div>
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-600 to-blue-800 text-white font-bold flex items-center justify-center text-sm">M!</div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm">mahmood815-webdev</span>
-                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200 border border-sky-300/60 dark:border-sky-700 font-semibold text-[11px]">
-                  {selectedProjectId}
-                </span>
+                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold text-[11px]">{selectedProjectId}</span>
               </div>
-              <p
-                className={`text-[11px] leading-none mt-0.5 ${
-                  darkMode ? 'text-slate-300' : 'text-slate-600'
-                }`}
-              >
-                ISO 19650 BIM & Construction Document Control System
-              </p>
+              <p className="text-[11px] opacity-75">ISO 19650 BIM & Construction Document Control System</p>
             </div>
           </div>
 
-          <div
-            className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs ${
-              darkMode
-                ? 'bg-slate-800 border-slate-600 text-slate-100'
-                : 'bg-slate-50 border-slate-300 text-slate-800'
-            }`}
-          >
-            <span className="flex items-center gap-1 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-sky-500" />
-              {new Date().toLocaleDateString('en-US', {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric'
-              })}
-            </span>
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs">
+            <Calendar className="w-3.5 h-3.5 text-sky-500" />
+            <span>{new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
             <span className="opacity-40">|</span>
             {isEditingLocation ? (
               <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="px-1.5 py-0.5 rounded border bg-white text-slate-900 text-xs w-44"
-                />
-                <button
-                  type="button"
-                  onClick={() => setIsEditingLocation(false)}
-                  className="px-2 py-0.5 bg-sky-600 hover:bg-sky-700 text-white rounded cursor-pointer"
-                >
-                  Save
-                </button>
+                <input value={location} onChange={(e) => setLocation(e.target.value)} className="px-1.5 py-0.5 rounded border text-slate-900 w-40" />
+                <button type="button" onClick={() => setIsEditingLocation(false)} className="px-2 py-0.5 bg-sky-600 text-white rounded">Save</button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setIsEditingLocation(true)}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-sky-100/70 dark:hover:bg-slate-700 hover:text-sky-700 dark:hover:text-sky-300 transition-colors cursor-pointer"
-                title="Click to edit site location"
-              >
+              <button type="button" onClick={() => setIsEditingLocation(true)} className="flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-amber-500" />
                 <span>{location}</span>
               </button>
@@ -725,1337 +560,313 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleOpenSocial('github')}
-              title="Open GitHub Profile (https://github.com/mahmood815-webdev)"
-              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-150 cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-100 hover:text-slate-950 hover:border-slate-100'
-                  : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
-              <span>GitHub</span>
+            <button type="button" onClick={() => handleOpenSocial('github')} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${subtleBtnClass}`}>
+              <Code2 className="w-3.5 h-3.5" /> GitHub
             </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenSocial('linkedin')}
-              title="Open LinkedIn Profile (https://www.linkedin.com/in/mahmood815webdev/)"
-              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-xs transition-all duration-150 cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-                  : 'bg-white border-sky-300 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-              }`}
-            >
-              <Briefcase className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
-              <span>LinkedIn</span>
+            <button type="button" onClick={() => handleOpenSocial('linkedin')} className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${subtleBtnClass}`}>
+              <Briefcase className="w-3.5 h-3.5" /> LinkedIn
             </button>
-
-            <button
-              type="button"
-              onClick={() => setDarkMode(!darkMode)}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-semibold transition-colors cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-amber-300 hover:bg-amber-400/20 hover:border-amber-300 hover:text-amber-200'
-                  : 'bg-white border-slate-300 text-slate-800 hover:bg-amber-50 hover:border-amber-400 hover:text-amber-900'
-              }`}
-            >
+            <button type="button" onClick={() => setDarkMode(!darkMode)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-semibold ${subtleBtnClass}`}>
               {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               {darkMode ? 'Light' : 'Dark'}
             </button>
-
-            <button
-              type="button"
-              onClick={() => setShowHseModal(true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-700 dark:hover:bg-emerald-900 transition-colors cursor-pointer"
-            >
+            <button type="button" onClick={() => setShowHseModal(true)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
               <ShieldCheck className="w-3.5 h-3.5" /> HSE {checkedHseCount}/{hseChecklist.length}
             </button>
-
-            <button
-              type="button"
-              onClick={() => alert('Session Saved & Logged Out')}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-rose-950 hover:border-rose-500 hover:text-rose-200'
-                  : 'bg-white border-slate-300 text-slate-700 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700'
-              }`}
-            >
+            <button type="button" onClick={handleLogout} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border ${subtleBtnClass}`}>
               <LogOut className="w-3.5 h-3.5" /> Logout
             </button>
           </div>
         </div>
 
-        {/* Project Action Sub-Bar */}
-        <div
-          className={`border-t px-3 py-1.5 ${
-            darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-slate-50 border-slate-200'
-          }`}
-        >
+        <div className={`border-t px-3 py-1.5 ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
           <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
-                className={`px-2.5 py-1.5 rounded-lg font-semibold border focus:outline-none ${inputClass}`}
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.id} — {p.name}
-                  </option>
-                ))}
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className={`px-2.5 py-1.5 rounded-lg font-semibold border ${inputClass}`}>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.id} — {p.name}</option>)}
               </select>
-
-              <button
-                type="button"
-                onClick={() => setShowNewProjectModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
-              >
+              <button type="button" onClick={() => setShowNewProjectModal(true)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border ${subtleBtnClass}`}>
                 <Plus className="w-3.5 h-3.5 text-sky-500" /> New Project
               </button>
-
-              <button
-                type="button"
-                onClick={() => setShowProjectInfoModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
-              >
+              <button type="button" onClick={() => setShowProjectInfoModal(true)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border ${subtleBtnClass}`}>
                 <Info className="w-3.5 h-3.5 text-sky-500" /> Info
               </button>
-
-              <button
-                type="button"
-                onClick={handleDeleteProject}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-600 text-rose-300 hover:bg-rose-950 hover:border-rose-500 hover:text-rose-200'
-                    : 'bg-white border-slate-300 text-rose-600 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700'
-                }`}
-              >
+              <button type="button" onClick={handleDeleteProject} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-rose-600 ${subtleBtnClass}`}>
                 <Trash2 className="w-3.5 h-3.5" /> Delete
               </button>
             </div>
-
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowManageRegistersModal(true)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
-              >
+              {syncMessage && <span className="text-[11px] text-sky-600 mr-1">{syncMessage}</span>}
+              <button type="button" onClick={() => setShowAllRevisions((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border ${subtleBtnClass}`}>
+                <GitBranch className="w-3.5 h-3.5 text-indigo-500" /> {showAllRevisions ? 'Latest Only' : 'All Revisions'}
+              </button>
+              <button type="button" onClick={() => setShowManageRegistersModal(true)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border ${subtleBtnClass}`}>
                 <Layers className="w-3.5 h-3.5 text-amber-500" /> Manage Registers (+/-)
               </button>
-
-              <button
-                type="button"
-                onClick={openCreateEntryModal}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> New{' '}
-                {activeRegister === 'ALL' ? 'SUB' : activeRegister} Entry
+              <button type="button" onClick={openCreateModal} className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white">
+                <Plus className="w-3.5 h-3.5" /> New {activeRegister === 'ALL' ? 'SUB' : activeRegister} Entry
               </button>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Workspace */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Left Sidebar */}
-        <aside
-          className={`lg:col-span-3 xl:col-span-2 rounded-xl border p-2.5 h-fit ${
-            darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-          }`}
-        >
+        <aside className={`lg:col-span-3 xl:col-span-2 rounded-xl border p-2.5 h-fit ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
           <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200 dark:border-slate-700">
-            <span
-              className={`font-bold uppercase tracking-wider text-[11px] ${
-                darkMode ? 'text-slate-300' : 'text-slate-600'
-              }`}
-            >
-              Registers ({registers.length - 1})
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowManageRegistersModal(true)}
-              title="Add or remove custom ISO registers"
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold text-[11px] transition-colors cursor-pointer"
-            >
-              <Plus className="w-3 h-3" /> Add
+            <span className="font-bold uppercase text-[11px]">Registers ({registers.length - 1})</span>
+            <button type="button" onClick={() => setShowManageRegistersModal(true)} className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold">
+              + Add
             </button>
           </div>
-
-          <div className="mb-2">
-            <select
-              value={activeRegister}
-              onChange={(e) => setActiveRegister(e.target.value)}
-              className={`w-full px-2 py-1.5 rounded-lg border font-semibold text-xs focus:outline-none ${inputClass}`}
-            >
-              {registers.map((reg) => {
-                const count =
-                  reg.code === 'ALL'
-                    ? projectEntries.length
-                    : projectEntries.filter((e) => e.register === reg.code).length;
-                return (
-                  <option key={reg.code} value={reg.code}>
-                    {reg.name} [{count}]
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          <ul className="space-y-0.5 max-h-[540px] overflow-y-auto pr-0.5">
+          <select value={activeRegister} onChange={(e) => setActiveRegister(e.target.value)} className={`w-full mb-2 px-2 py-1.5 rounded-lg border text-xs ${inputClass}`}>
+            {registers.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+          </select>
+          <div className="space-y-1 max-h-[420px] overflow-y-auto">
             {registers.map((reg) => {
-              const count =
-                reg.code === 'ALL'
-                  ? projectEntries.length
-                  : projectEntries.filter((e) => e.register === reg.code).length;
-              const isActive = activeRegister === reg.code;
+              const count = reg.code === 'ALL' ? latestEntries.length : latestEntries.filter((e) => e.register_type === reg.code).length;
+              const active = activeRegister === reg.code;
               return (
-                <li key={reg.code}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveRegister(reg.code)}
-                    className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg font-medium text-xs transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-sky-600 text-white'
-                        : darkMode
-                        ? 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                        : 'text-slate-700 hover:bg-sky-50 hover:text-slate-950'
-                    }`}
-                  >
-                    <span className="truncate">{reg.name}</span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold ml-1 ${
-                        isActive
-                          ? 'bg-sky-500 text-white'
-                          : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                </li>
+                <button key={reg.code} type="button" onClick={() => setActiveRegister(reg.code)} className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-xs ${active ? 'bg-sky-600 text-white font-semibold' : subtleBtnClass}`}>
+                  <span className="truncate">{reg.name}</span>
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-black/10 text-[10px]">{count}</span>
+                </button>
               );
             })}
-          </ul>
+          </div>
         </aside>
 
-        {/* Right Content Area */}
-        <section className="lg:col-span-9 xl:col-span-10 space-y-3 min-w-0">
-          {/* Status KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
-            <button
-              type="button"
-              onClick={() => setStatusFilter('All')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-slate-500 ${
-                statusFilter === 'All'
-                  ? 'ring-2 ring-sky-500 border-sky-500'
-                  : darkMode
-                  ? 'border-slate-700 hover:border-slate-500'
-                  : 'border-slate-200 hover:border-slate-300'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                Total Records
-              </p>
-              <p className="text-lg font-bold mt-0.5">{projectEntries.length}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('Approved (Code A)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-emerald-500 ${
-                statusFilter === 'Approved (Code A)'
-                  ? 'ring-2 ring-emerald-500 border-emerald-500'
-                  : darkMode
-                  ? 'border-slate-700 hover:border-emerald-500'
-                  : 'border-slate-200 hover:border-emerald-300'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
-                Approved (Code A)
-              </p>
-              <p className="text-lg font-bold mt-0.5">{codeACount}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('Approved as Noted (Code B)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-sky-500 ${
-                statusFilter === 'Approved as Noted (Code B)'
-                  ? 'ring-2 ring-sky-500 border-sky-500'
-                  : darkMode
-                  ? 'border-slate-700 hover:border-sky-500'
-                  : 'border-slate-200 hover:border-sky-300'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold">
-                Approved as Noted (B)
-              </p>
-              <p className="text-lg font-bold mt-0.5">{codeBCount}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('Under Review')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-amber-500 ${
-                statusFilter === 'Under Review'
-                  ? 'ring-2 ring-amber-500 border-amber-500'
-                  : darkMode
-                  ? 'border-slate-700 hover:border-amber-500'
-                  : 'border-slate-200 hover:border-amber-300'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
-                Under Review
-              </p>
-              <p className="text-lg font-bold mt-0.5">{reviewCount}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('Action Required (Code C)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-orange-500 ${
-                statusFilter === 'Action Required (Code C)'
-                  ? 'ring-2 ring-orange-500 border-orange-500'
-                  : darkMode
-                  ? 'border-slate-700 hover:border-orange-500'
-                  : 'border-slate-200 hover:border-orange-300'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className="text-[11px] text-orange-700 dark:text-orange-300 font-semibold">
-                Action Req. (Code C)
-              </p>
-              <p className="text-lg font-bold mt-0.5">{codeCCount}</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatusFilter('Rejected (Code D)')}
-              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer border-l-4 border-l-rose-500 ${
-                statusFilter === 'Rejected (Code D)'
-                  ? 'ring-2 ring-rose-500 border-rose-500'
-                  : darkMode
-                  ? 'border-rose-900/80 hover:border-rose-500'
-                  : 'border-rose-200 hover:border-rose-400'
-              } ${darkMode ? 'bg-slate-900' : 'bg-white shadow-sm'}`}
-            >
-              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold">
-                Rejected (Code D)
-              </p>
-              <p className="text-lg font-bold mt-0.5 text-rose-700 dark:text-rose-300">
-                {codeDCount}
-              </p>
-            </button>
-          </div>
-
-          {/* Analytics Graphs: Status & Discipline */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-            {/* Submittal Approval & Code Graph */}
-            <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                <div className="flex items-center gap-1.5">
-                  <BarChart3 className="w-4 h-4 text-sky-500" />
-                  <h3 className="font-bold text-xs uppercase tracking-wider">
-                    Submittal Status & Code Distribution
-                  </h3>
-                </div>
-                <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                  Click bar to filter status
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {statusChartItems.map((bar) => {
-                  const isSelected = statusFilter === bar.filterValue;
-                  return (
-                    <button
-                      key={bar.label}
-                      type="button"
-                      onClick={() => setStatusFilter(isSelected ? 'All' : bar.filterValue)}
-                      className={`w-full p-1.5 rounded-lg border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-sky-500 ring-1 ring-sky-500 bg-sky-50/50 dark:bg-slate-800'
-                          : darkMode
-                          ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
-                          : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
-                        <span className={bar.textClass}>{bar.label}</span>
-                        <span>
-                          {bar.count} ({bar.pct}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
-                          style={{ width: `${bar.pct}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+        <section className="lg:col-span-9 xl:col-span-10 space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="text-[11px] opacity-70">Latest Submittals</div>
+              <div className="text-lg font-bold">{latestEntries.length}</div>
             </div>
-
-            {/* Discipline Distribution Graph */}
-            <div
-              className={`p-3 rounded-xl border ${
-                darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                <div className="flex items-center gap-1.5">
-                  <HardHat className="w-4 h-4 text-amber-500" />
-                  <h3 className="font-bold text-xs uppercase tracking-wider">
-                    Discipline Workload Distribution
-                  </h3>
-                </div>
-                <span className={`text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                  Click bar to filter discipline
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {disciplineChartItems.map((bar) => {
-                  const isSelected = disciplineFilter === bar.label;
-                  return (
-                    <button
-                      key={bar.label}
-                      type="button"
-                      onClick={() => setDisciplineFilter(isSelected ? 'All' : bar.label)}
-                      className={`w-full p-1.5 rounded-lg border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-amber-500 ring-1 ring-amber-500 bg-amber-50/40 dark:bg-slate-800'
-                          : darkMode
-                          ? 'border-slate-800 bg-slate-950/60 hover:border-slate-600'
-                          : 'border-slate-200 bg-slate-50/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
-                        <span className={bar.textClass}>{bar.label}</span>
-                        <span>
-                          {bar.count} ({bar.pct}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${bar.barClass}`}
-                          style={{ width: `${bar.pct}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="text-[11px] opacity-70">Approved (Code A)</div>
+              <div className="text-lg font-bold text-emerald-600">{Math.round((codeACount / totalCount) * 100)}% ({codeACount})</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="text-[11px] opacity-70">Under Review</div>
+              <div className="text-lg font-bold text-amber-600">{reviewCount}</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+              <div className="text-[11px] opacity-70">Overdue (more than SLA)</div>
+              <div className="text-lg font-bold text-rose-600">{overdueCount}</div>
             </div>
           </div>
 
-          {/* Search & Filter Bar */}
-          <div
-            className={`p-2.5 rounded-xl border flex flex-wrap items-center gap-2 ${
-              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-            }`}
-          >
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search Document ID, Title, Drawing No (e.g. ST-104), BOQ No (e.g. 03.2.1)..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`w-full pl-8 pr-7 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+          <div className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative min-w-[220px] flex-1 max-w-sm">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
+                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search Doc ID, title, description, DWG..." className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border text-xs ${inputClass}`} />
+              </div>
+              <select value={disciplineFilter} onChange={(e) => setDisciplineFilter(e.target.value)} className={`px-2 py-1.5 rounded-lg border text-xs ${inputClass}`}>
+                <option value="All">All Disciplines</option>
+                {DISCIPLINE_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`px-2 py-1.5 rounded-lg border text-xs ${inputClass}`}>
+                <option value="All">All Statuses</option>
+                {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
             </div>
-
-            <select
-              value={disciplineFilter}
-              onChange={(e) => setDisciplineFilter(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
-            >
-              <option value="All">All Disciplines</option>
-              {DISCIPLINE_OPTIONS.map((disc) => (
-                <option key={disc} value={disc}>
-                  {disc}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className={`px-2.5 py-1.5 rounded-lg border focus:outline-none ${inputClass}`}
-            >
-              <option value="All">All Statuses (A / B / C / D)</option>
-              {STATUS_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+            <button type="button" onClick={handleExportCsv} className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs">
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
           </div>
 
-          {/* Table */}
-          <div
-            className={`rounded-xl border overflow-hidden ${
-              darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'
-            }`}
-          >
-            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-bold text-sm">
-                {registers.find((r) => r.code === activeRegister)?.name}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`text-xs ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                  Showing {filteredEntries.length} entries
-                  {disciplineFilter !== 'All' ? ` • Discipline: ${disciplineFilter}` : ''}
-                  {statusFilter !== 'All' ? ` • Status: ${statusFilter}` : ''}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  title="Download filtered records as CSV for Excel"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" /> Export CSV
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr
-                    className={`text-[11px] uppercase border-b ${
-                      darkMode
-                        ? 'bg-slate-800 border-slate-700 text-slate-200'
-                        : 'bg-slate-100 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <th className="py-2 px-2.5">Doc ID</th>
-                    <th className="py-2 px-1.5">Rev</th>
-                    <th className="py-2 px-2.5 min-w-[230px]">Title & Ref</th>
-                    <th className="py-2 px-2">Discipline</th>
-                    <th className="py-2 px-2">Date</th>
-                    <th className="py-2 px-2">Status</th>
-                    <th
-                      className={`py-2 px-2.5 text-right sticky right-0 z-10 ${
-                        darkMode ? 'bg-slate-800' : 'bg-slate-100'
-                      }`}
-                    >
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {filteredEntries.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan="7"
-                        className={`py-6 text-center ${
-                          darkMode ? 'text-slate-300' : 'text-slate-600'
-                        }`}
-                      >
-                        No matching records found. Clear filters or click &ldquo;+ New Entry&rdquo; to
-                        add a record.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredEntries.map((item) => {
-                      const rowBg = darkMode
-                        ? 'bg-slate-900 text-slate-100 group-hover:bg-slate-800'
-                        : 'bg-white text-slate-800 group-hover:bg-sky-50';
-                      const displayStatus = normalizeStatusLabel(item.status);
-                      return (
-                        <tr
-                          key={item.id}
-                          className={`group transition-colors ${
-                            darkMode
-                              ? 'text-slate-100 hover:bg-slate-800/95'
-                              : 'text-slate-800 hover:bg-sky-50/90'
-                          }`}
-                        >
-                          <td className="py-2 px-2.5 font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap text-xs">
-                            {item.id}
-                          </td>
-                          <td className="py-2 px-1.5 whitespace-nowrap font-medium text-xs">
-                            {item.rev}
-                          </td>
-                          <td className="py-2 px-2.5 max-w-md">
-                            <p
-                              className="font-semibold text-xs line-clamp-2"
-                              title={item.title}
-                            >
-                              {item.title}
-                            </p>
-                            <p
-                              className={`text-[11px] mt-0.5 truncate ${
-                                darkMode ? 'text-slate-300' : 'text-slate-600'
-                              }`}
-                            >
-                              <span className="font-semibold">Dwg:</span> {item.dwgNo} &nbsp;•&nbsp;
-                              <span className="font-semibold">BOQ:</span> {item.boqNo}
-                            </p>
-                          </td>
-                          <td className="py-2 px-2 whitespace-nowrap text-xs">{item.discipline}</td>
-                          <td className="py-2 px-2 whitespace-nowrap text-xs">{item.date}</td>
-                          <td className="py-2 px-2 whitespace-nowrap">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(
-                                displayStatus
-                              )}`}
-                            >
-                              {displayStatus}
-                            </span>
-                          </td>
-                          <td
-                            className={`py-2 px-2.5 whitespace-nowrap text-right sticky right-0 transition-colors ${rowBg}`}
-                          >
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setViewEntry(item)}
-                                title="Read full details"
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors cursor-pointer ${subtleBtnClass}`}
-                              >
-                                <Eye className="w-3 h-3" /> Read
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => openEditEntryModal(item)}
-                                title="Edit record"
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-colors cursor-pointer ${editBtnClass}`}
-                              >
-                                <Pencil className="w-3 h-3" /> Edit
-                              </button>
-
-                              {item.link && (
-                                <a
-                                  href={item.link}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Open attached document link"
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-medium transition-colors"
-                                >
-                                  <ExternalLink className="w-3 h-3" /> Open
-                                </a>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteEntry(item.id)}
-                                title="Delete record"
-                                className={`p-1 rounded border transition-colors cursor-pointer ${
-                                  darkMode
-                                    ? 'bg-slate-800 border-slate-700 text-rose-300 hover:bg-rose-950 hover:border-rose-500'
-                                    : 'bg-white border-slate-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300'
-                                }`}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className={`rounded-xl border overflow-x-auto ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200 shadow-sm'}`}>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className={`border-b text-[11px] uppercase ${darkMode ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                  <th className="py-2.5 px-3">DOC ID & Rev</th>
+                  <th className="py-2.5 px-3">Title & Description</th>
+                  <th className="py-2.5 px-3">Discipline</th>
+                  <th className="py-2.5 px-3">Submitted / Final</th>
+                  <th className="py-2.5 px-3">Days Tracker</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3">Files</th>
+                  <th className="py-2.5 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEntries.length === 0 ? (
+                  <tr><td colSpan={8} className="py-8 text-center opacity-70">No submittal records match the current filter.</td></tr>
+                ) : (
+                  filteredEntries.map((row) => {
+                    const tracker = getTurnaroundInfo(row);
+                    return (
+                      <tr key={row.id} className={`border-b align-top ${darkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-mono font-semibold text-xs">{row.doc_id}</div>
+                          <div className="flex items-center gap-1 mt-1">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold">Rev {row.revision}</span>
+                            {row.is_latest && <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-semibold">Latest</span>}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-md">
+                          <div className="font-semibold">{row.title}</div>
+                          {row.description && <p className="text-[11px] opacity-75 mt-0.5 line-clamp-2">{row.description}</p>}
+                          <div className="text-[11px] opacity-60 mt-1">DWG: {row.drawing_no} • BOQ: {row.boq_no}</div>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{row.discipline}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px]">
+                          <div>Sub: {row.submitted_date || '—'}</div>
+                          <div>Final: {row.final_date || 'Pending'}</div>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span style={{ background: tracker.isFinal ? '#dcfce7' : tracker.isOverdue ? '#fee2e2' : '#fef3c7', color: tracker.isFinal ? '#166534' : tracker.isOverdue ? '#991b1b' : '#92400e' }} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold">
+                            <Clock className="w-3 h-3" /> {tracker.label}
+                          </span>
+                          <div className="text-[10px] opacity-60 mt-0.5">SLA: {row.sla_days || 14}d</div>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${getStatusBadgeClass(row.status)}`}>
+                            {normalizeStatusLabel(row.status)}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-[11px]">
+                          {(row.attachments || []).map((file, idx) => (
+                            <button key={`${file.path || file.name}-${idx}`} type="button" onClick={() => openSubmittalFile(file.path)} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#0284c7', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}>
+                              <Paperclip className="w-3 h-3 shrink-0" />
+                              <span className="truncate max-w-[140px]">{file.name}</span>
+                            </button>
+                          ))}
+                          {row.cloud_link && (
+                            <a href={row.cloud_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-sky-600 hover:underline mt-0.5">
+                              Link <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button type="button" onClick={() => setViewEntry(row)} className={`p-1.5 rounded border ${subtleBtnClass}`} title="View"><Eye className="w-3.5 h-3.5" /></button>
+                            <button type="button" onClick={() => openEditModal(row)} className={`p-1.5 rounded border ${editBtnClass}`} title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
+                            <button type="button" onClick={() => openRevisionModal(row)} className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold" title="Create Next Revision">+ Rev</button>
+                            <button type="button" onClick={() => handleDeleteEntry(row.id)} className={`p-1.5 rounded border text-rose-600 ${subtleBtnClass}`} title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
-      <footer
-        className={`mt-auto border-t py-2.5 px-3 text-xs ${
-          darkMode
-            ? 'bg-slate-900 border-slate-700 text-slate-200'
-            : 'bg-white border-slate-200 text-slate-700'
-        }`}
-      >
-        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <strong>ISO Master Log Register</strong> • ISO 19650 BIM Information Management •{' '}
-            <span>Developed by </span>
-            <a
-              href="https://github.com/mahmood815-webdev"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-sky-600 dark:text-sky-400 hover:underline"
-            >
-              mahmood815-webdev
-            </a>{' '}
-            © {new Date().getFullYear()}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleOpenSocial('github')}
-              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-150 cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-100 hover:text-slate-950 hover:border-slate-100'
-                  : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900'
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
-              <span>GitHub</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenSocial('linkedin')}
-              className={`group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-all duration-150 cursor-pointer ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-600 text-sky-300 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-                  : 'bg-sky-50 border-sky-300 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]'
-              }`}
-            >
-              <Briefcase className="w-3.5 h-3.5 transition-transform duration-150 group-hover:scale-110" />
-              <span>LinkedIn</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </button>
-
-            <span
-              role="status"
-              aria-live="polite"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${
-                socialStatus.type === 'blocked'
-                  ? darkMode
-                    ? 'bg-amber-950/80 border-amber-700 text-amber-200'
-                    : 'bg-amber-50 border-amber-300 text-amber-800'
-                  : darkMode
-                  ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  socialStatus.type === 'blocked' ? 'bg-amber-500' : 'bg-emerald-500'
-                }`}
-              />
-              <span>{socialStatus.text}</span>
-            </span>
-          </div>
-        </div>
-      </footer>
-
-      {/* ================= MODALS ================= */}
-
-      {viewEntry && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-lg rounded-xl p-5 shadow-2xl border ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border-slate-700'
-                : 'bg-white text-slate-800 border-slate-200'
-            }`}
-          >
-            <div className="flex justify-between items-center border-b pb-2.5 mb-3 dark:border-slate-700">
-              <h3 className="text-base font-bold">Document Record Details</h3>
-              <button
-                type="button"
-                onClick={() => setViewEntry(null)}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-2 text-xs">
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Document ID:</span>
-                <span className="col-span-2 font-bold text-sky-700 dark:text-sky-300">
-                  {viewEntry.id}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Revision:</span>
-                <span className="col-span-2 font-semibold">{viewEntry.rev}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Title:</span>
-                <span className="col-span-2 font-semibold">{viewEntry.title}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Drawing No.:</span>
-                <span className="col-span-2">{viewEntry.dwgNo}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">BOQ Reference:</span>
-                <span className="col-span-2">{viewEntry.boqNo}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Discipline:</span>
-                <span className="col-span-2">{viewEntry.discipline}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Status:</span>
-                <span className="col-span-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(
-                      viewEntry.status
-                    )}`}
-                  >
-                    {normalizeStatusLabel(viewEntry.status)}
-                  </span>
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1">
-                <span className="text-slate-500 dark:text-slate-400">Attached Link:</span>
-                <span className="col-span-2 truncate">
-                  {viewEntry.link ? (
-                    <a
-                      href={viewEntry.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sky-600 dark:text-sky-400 underline"
-                    >
-                      {viewEntry.link}
-                    </a>
-                  ) : (
-                    'No link attached'
-                  )}
-                </span>
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewEntry;
-                  setViewEntry(null);
-                  openEditEntryModal(target);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
-              >
-                Edit Record
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewEntry(null)}
-                className="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+      {modalOpen && (
+        <SubmittalModal
+          initialRecord={selectedRecord}
+          isNewRevision={isNewRevision}
+          onSave={handleSaveSubmittal}
+          onClose={() => {
+            setModalOpen(false);
+            setSelectedRecord(null);
+            setIsNewRevision(false);
+          }}
+        />
       )}
 
-      {showHseModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-xl rounded-xl p-5 shadow-2xl border ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border-slate-700'
-                : 'bg-white text-slate-800 border-slate-200'
-            }`}
-          >
-            <div className="flex justify-between items-center border-b pb-2.5 mb-3 dark:border-slate-700">
-              <div>
-                <h3 className="text-base font-bold flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-500" /> Construction HSE & ISO
-                  Compliance Checklist
-                </h3>
-                <p
-                  className={`text-xs mt-0.5 ${
-                    darkMode ? 'text-slate-300' : 'text-slate-600'
-                  }`}
-                >
-                  ISO 45001 & ISO 19650 Project Management Controls • Verified: {checkedHseCount} of{' '}
-                  {hseChecklist.length}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowHseModal(false)}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {viewEntry && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+          <div className={`w-full max-w-lg rounded-xl border p-4 space-y-2 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold">{viewEntry.doc_id} (Rev {viewEntry.revision})</h3>
+              <button type="button" onClick={() => setViewEntry(null)}><X className="w-4 h-4" /></button>
             </div>
-
-            <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
-              {hseChecklist.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => toggleHseItem(item.id)}
-                  className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                    item.checked
-                      ? darkMode
-                        ? 'bg-emerald-950/40 border-emerald-700 hover:bg-emerald-950/60'
-                        : 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100/70'
-                      : darkMode
-                      ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-800 hover:border-slate-500'
-                      : 'bg-slate-50 border-slate-200 hover:bg-sky-50/60 hover:border-sky-300'
-                  }`}
-                >
-                  <div className="mt-0.5 text-emerald-500 shrink-0">
-                    {item.checked ? (
-                      <CheckSquare className="w-4 h-4" />
-                    ) : (
-                      <Square className="w-4 h-4 text-slate-400" />
-                    )}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-xs">{item.category}</span>
-                      <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
-                          darkMode
-                            ? 'bg-slate-900 text-sky-300 border border-slate-700'
-                            : 'bg-white text-sky-900 border border-sky-200'
-                        }`}
-                      >
-                        {item.isoRef}
-                      </span>
-                    </div>
-                    <p
-                      className={`text-xs mt-0.5 ${
-                        darkMode ? 'text-slate-200' : 'text-slate-700'
-                      }`}
-                    >
-                      {item.label}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 flex items-center justify-between border-t pt-3 dark:border-slate-800">
-              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                Compliance Rate: {Math.round((checkedHseCount / hseChecklist.length) * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowHseModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs cursor-pointer"
-              >
-                Save & Close
-              </button>
+            <p className="font-semibold">{viewEntry.title}</p>
+            <p className="text-xs opacity-80">{viewEntry.description || 'No description provided.'}</p>
+            <div className="text-xs space-y-1 pt-1">
+              <div>Discipline: {viewEntry.discipline}</div>
+              <div>Submitted: {viewEntry.submitted_date || '—'} | Final: {viewEntry.final_date || 'Pending'}</div>
+              <div>Tracker: {getTurnaroundInfo(viewEntry).label} (SLA: {viewEntry.sla_days || 14}d)</div>
+              <div>Status: {normalizeStatusLabel(viewEntry.status)}</div>
             </div>
           </div>
         </div>
       )}
 
       {showProjectInfoModal && currentProject && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-lg rounded-xl p-5 shadow-2xl ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border border-slate-700'
-                : 'bg-white text-slate-800'
-            }`}
-          >
-            <div className="flex justify-between items-center border-b pb-2.5 mb-3 dark:border-slate-700">
-              <h3 className="text-base font-bold flex items-center gap-2">
-                <Info className="w-4 h-4 text-sky-500" /> Project Information
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowProjectInfoModal(false)}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+          <div className={`w-full max-w-md rounded-xl border p-4 space-y-2 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold">{currentProject.id} — Project Info</h3>
+              <button type="button" onClick={() => setShowProjectInfoModal(false)}><X className="w-4 h-4" /></button>
             </div>
-            <div className="space-y-2.5 text-xs">
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Project Code:</span>
-                <span className="col-span-2 font-bold text-sky-700 dark:text-sky-400">
-                  {currentProject.id}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Project Title:</span>
-                <span className="col-span-2 font-semibold">{currentProject.name}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Client / Employer:</span>
-                <span className="col-span-2">{currentProject.client || 'N/A'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Lead Consultant:</span>
-                <span className="col-span-2">{currentProject.consultant || 'N/A'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Main Contractor:</span>
-                <span className="col-span-2">{currentProject.contractor || 'N/A'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1 border-b dark:border-slate-800">
-                <span className="text-slate-500 dark:text-slate-400">Site Location:</span>
-                <span className="col-span-2">{currentProject.location || 'N/A'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 py-1">
-                <span className="text-slate-500 dark:text-slate-400">BIM Standard:</span>
-                <span className="col-span-2 font-medium text-emerald-700 dark:text-emerald-300">
-                  ISO 19650-1 & 19650-2 Compliant
-                </span>
-              </div>
-            </div>
-            <div className="mt-4 text-right">
-              <button
-                type="button"
-                onClick={() => setShowProjectInfoModal(false)}
-                className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
-              >
-                Close
-              </button>
+            <p className="font-semibold">{currentProject.name}</p>
+            <div className="text-xs space-y-1">
+              <div>Client: {currentProject.client}</div>
+              <div>Consultant: {currentProject.consultant}</div>
+              <div>Contractor: {currentProject.contractor}</div>
+              <div>Location: {currentProject.location}</div>
             </div>
           </div>
         </div>
       )}
 
       {showNewProjectModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-md rounded-xl p-5 shadow-2xl ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border border-slate-700'
-                : 'bg-white text-slate-800'
-            }`}
-          >
-            <h3 className="text-base font-bold mb-3">Create New Project</h3>
-            <form onSubmit={handleAddProject} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block mb-1 font-medium">Project Code *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="PRJ-2027"
-                    value={newProj.id}
-                    onChange={(e) => setNewProj({ ...newProj, id: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1 font-medium">Site Location</label>
-                  <input
-                    type="text"
-                    placeholder="Multan / Lahore"
-                    value={newProj.location}
-                    onChange={(e) => setNewProj({ ...newProj, location: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block mb-1 font-medium">Project Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="4-Marla Commercial Plaza"
-                  value={newProj.name}
-                  onChange={(e) => setNewProj({ ...newProj, name: e.target.value })}
-                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                />
-              </div>
-              <div>
-                <label className="block mb-1 font-medium">Client Name</label>
-                <input
-                  type="text"
-                  value={newProj.client}
-                  onChange={(e) => setNewProj({ ...newProj, client: e.target.value })}
-                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block mb-1 font-medium">Consultant</label>
-                  <input
-                    type="text"
-                    value={newProj.consultant}
-                    onChange={(e) => setNewProj({ ...newProj, consultant: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1 font-medium">Contractor</label>
-                  <input
-                    type="text"
-                    value={newProj.contractor}
-                    onChange={(e) => setNewProj({ ...newProj, contractor: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewProjectModal(false)}
-                  className={`px-3 py-1.5 rounded border cursor-pointer ${subtleBtnClass}`}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
-                >
-                  Save Project
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {showNewEntryModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-lg rounded-xl p-5 shadow-2xl ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border border-slate-700'
-                : 'bg-white text-slate-800'
-            }`}
-          >
-            <div className="flex justify-between items-center border-b pb-2 mb-3 dark:border-slate-700">
-              <h3 className="text-base font-bold">
-                {editingEntryId ? 'Edit Record / Submittal' : 'Add New Record / Submittal'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingEntryId(null);
-                  setShowNewEntryModal(false);
-                }}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+          <form onSubmit={handleAddProject} className={`w-full max-w-md rounded-xl border p-4 space-y-2.5 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold">Create New Project</h3>
+              <button type="button" onClick={() => setShowNewProjectModal(false)}><X className="w-4 h-4" /></button>
             </div>
-            <form onSubmit={handleSaveEntry} className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="block mb-1 font-medium">Register Type</label>
-                  <select
-                    value={entryForm.register}
-                    onChange={(e) => setEntryForm({ ...entryForm, register: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  >
-                    {registers
-                      .filter((r) => r.code !== 'ALL')
-                      .map((r) => (
-                        <option key={r.code} value={r.code}>
-                          {r.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block mb-1 font-medium">Revision</label>
-                  <input
-                    type="text"
-                    value={entryForm.rev}
-                    onChange={(e) => setEntryForm({ ...entryForm, rev: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block mb-1 font-medium">Document / Submittal Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Foundation Reinforcement Shop Drawing"
-                  value={entryForm.title}
-                  onChange={(e) => setEntryForm({ ...entryForm, title: e.target.value })}
-                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block mb-1 font-medium">Drawing Number (Dwg No.)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., DWG-ST-104"
-                    value={entryForm.dwgNo}
-                    onChange={(e) => setEntryForm({ ...entryForm, dwgNo: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1 font-medium">BOQ Reference (BOQ No.)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., BOQ-03.2.1"
-                    value={entryForm.boqNo}
-                    onChange={(e) => setEntryForm({ ...entryForm, boqNo: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block mb-1 font-medium">Discipline</label>
-                  <select
-                    value={entryForm.discipline}
-                    onChange={(e) => setEntryForm({ ...entryForm, discipline: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  >
-                    {DISCIPLINE_OPTIONS.map((disc) => (
-                      <option key={disc} value={disc}>
-                        {disc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block mb-1 font-medium">Approval Status</label>
-                  <select
-                    value={entryForm.status}
-                    onChange={(e) => setEntryForm({ ...entryForm, status: e.target.value })}
-                    className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                  >
-                    {STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block mb-1 font-medium">
-                  Document / Cloud Link (Google Drive, SharePoint, URL)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://drive.google.com/..."
-                  value={entryForm.link}
-                  onChange={(e) => setEntryForm({ ...entryForm, link: e.target.value })}
-                  className={`w-full px-2.5 py-1.5 rounded border ${inputClass}`}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingEntryId(null);
-                    setShowNewEntryModal(false);
-                  }}
-                  className={`px-3 py-1.5 rounded border cursor-pointer ${subtleBtnClass}`}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold cursor-pointer"
-                >
-                  {editingEntryId ? 'Update Record' : 'Save Record'}
-                </button>
-              </div>
-            </form>
-          </div>
+            <input required placeholder="Project Code (e.g., PRJ-2027)" value={newProj.id} onChange={(e) => setNewProj((p) => ({ ...p, id: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <input required placeholder="Project Name" value={newProj.name} onChange={(e) => setNewProj((p) => ({ ...p, name: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <input placeholder="Client" value={newProj.client} onChange={(e) => setNewProj((p) => ({ ...p, client: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <input placeholder="Consultant" value={newProj.consultant} onChange={(e) => setNewProj((p) => ({ ...p, consultant: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <input placeholder="Contractor" value={newProj.contractor} onChange={(e) => setNewProj((p) => ({ ...p, contractor: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <input placeholder="Location" value={newProj.location} onChange={(e) => setNewProj((p) => ({ ...p, location: e.target.value }))} className={`w-full px-2.5 py-1.5 rounded-lg border ${inputClass}`} />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowNewProjectModal(false)} className={`px-3 py-1.5 rounded-lg border ${subtleBtnClass}`}>Cancel</button>
+              <button type="submit" className="px-4 py-1.5 rounded-lg bg-sky-600 text-white font-semibold">Create</button>
+            </div>
+          </form>
         </div>
       )}
 
       {showManageRegistersModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div
-            className={`w-full max-w-md rounded-xl p-5 shadow-2xl ${
-              darkMode
-                ? 'bg-slate-900 text-slate-100 border border-slate-700'
-                : 'bg-white text-slate-800'
-            }`}
-          >
-            <div className="flex justify-between items-center border-b pb-2 mb-3 dark:border-slate-700">
-              <h3 className="text-base font-bold">Manage ISO Registers (Add / Remove)</h3>
-              <button
-                type="button"
-                onClick={() => setShowManageRegistersModal(false)}
-                className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+          <div className={`w-full max-w-md rounded-xl border p-4 space-y-3 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold">Manage Registers</h3>
+              <button type="button" onClick={() => setShowManageRegistersModal(false)}><X className="w-4 h-4" /></button>
             </div>
-
-            <form onSubmit={handleAddRegister} className="flex gap-2 mb-4">
-              <input
-                type="text"
-                required
-                placeholder="Code (e.g. DWG)"
-                maxLength={6}
-                value={newRegCode}
-                onChange={(e) => setNewRegCode(e.target.value)}
-                className={`w-24 px-2.5 py-1.5 rounded border uppercase ${inputClass}`}
-              />
-              <input
-                type="text"
-                required
-                placeholder="Register Name (e.g. Design Drawings)"
-                value={newRegName}
-                onChange={(e) => setNewRegName(e.target.value)}
-                className={`flex-1 px-2.5 py-1.5 rounded border ${inputClass}`}
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add
-              </button>
+            <form onSubmit={handleAddRegister} className="flex gap-2">
+              <input placeholder="Code (e.g. QA)" value={newRegCode} onChange={(e) => setNewRegCode(e.target.value)} className={`w-24 px-2 py-1.5 rounded-lg border ${inputClass}`} />
+              <input placeholder="Register Name" value={newRegName} onChange={(e) => setNewRegName(e.target.value)} className={`flex-1 px-2 py-1.5 rounded-lg border ${inputClass}`} />
+              <button type="submit" className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-semibold">Add</button>
             </form>
-
-            <div className="max-h-64 overflow-y-auto divide-y dark:divide-slate-800 border rounded-lg dark:border-slate-700">
-              {registers
-                .filter((r) => r.code !== 'ALL')
-                .map((reg) => (
-                  <div
-                    key={reg.code}
-                    className={`flex items-center justify-between px-3 py-2 transition-colors ${
-                      darkMode ? 'hover:bg-slate-800' : 'hover:bg-sky-50/70'
-                    }`}
-                  >
-                    <span>
-                      <strong>{reg.code}</strong> — {reg.name}
-                    </span>
-                    {reg.code !== 'SUB' && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRegister(reg.code)}
-                        className="text-rose-500 hover:text-rose-400 hover:underline text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" /> Remove
-                      </button>
-                    )}
-                  </div>
-                ))}
+            <div className="max-h-60 overflow-y-auto space-y-1">
+              {registers.map((r) => (
+                <div key={r.code} className="flex items-center justify-between px-2 py-1 rounded border text-xs">
+                  <span>{r.name}</span>
+                  {r.code !== 'ALL' && r.code !== 'SUB' && (
+                    <button type="button" onClick={() => handleRemoveRegister(r.code)} className="text-rose-600">Remove</button>
+                  )}
+                </div>
+              ))}
             </div>
+          </div>
+        </div>
+      )}
 
-            <div className="mt-4 text-right">
-              <button
-                type="button"
-                onClick={() => setShowManageRegistersModal(false)}
-                className={`px-4 py-1.5 rounded border font-semibold cursor-pointer ${subtleBtnClass}`}
-              >
-                Done
-              </button>
+      {showHseModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3">
+          <div className={`w-full max-w-lg rounded-xl border p-4 space-y-2.5 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="font-bold">ISO 45001 / 19650 HSE Checklist ({checkedHseCount}/{hseChecklist.length})</h3>
+              <button type="button" onClick={() => setShowHseModal(false)}><X className="w-4 h-4" /></button>
             </div>
+            {hseChecklist.map((item) => (
+              <label key={item.id} className="flex items-start gap-2 text-xs cursor-pointer">
+                <input type="checkbox" checked={item.checked} onChange={() => toggleHseItem(item.id)} className="mt-0.5" />
+                <span><strong>{item.isoRef}</strong> — {item.label}</span>
+              </label>
+            ))}
           </div>
         </div>
       )}
